@@ -23,10 +23,10 @@ Três arquivos do repositório alimentam o app:
 Para atualizar, substitua o arquivo no GitHub mantendo o **mesmo nome**. Cada celular baixa a versão nova sozinho na próxima vez que abrir o app com internet. Sem internet, ele usa a última versão baixada.
 
 ## Uso no campo
-- **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo).
-- **Dados:** área (400 m² por padrão), Dec. largura, GPS e observações.
+- **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6 ou IFQ12).
+- **Dados:** área (400 m² por padrão), Dec. largura e GPS.
 - **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e abre a sequência de alturas pendentes (dominantes e quebradas): digite a altura e toque em Enter/Salvar para ir direto ao próximo fuste.
-- **Exportar:** botão "Exportar Excel" dentro da fazenda ou no Menu. O arquivo sai no modelo da planilha de inventário (aba Planilha1, colunas CD_FAZENDA … DC_MAT_GEN, uma linha por fuste), com o nome `AAAAMMDD_UA_IPC_NOME_DA_FAZENDA.xlsx`.
+- **Exportar:** botão "Exportar Excel" dentro da fazenda ou no Menu. O arquivo sai no modelo da planilha de inventário (aba Planilha1, colunas CD_FAZENDA … DC_MAT_GEN, uma linha por fuste), com o nome `AAAAMMDD_UA_<TIPO>_NOME_DA_FAZENDA.xlsx` e o material genético (DC_MAT_GEN) preenchido pelo cadastro.
 - **Backup:** Menu → Backup (.json) ao fim de cada dia. As coletas ficam só no aparelho.
 ## Parâmetros (Menu)
 Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por parcela, área padrão (400 m²) e nome do inventário (IPC) usado no arquivo exportado.

@@ -30,12 +30,13 @@ const CODIGOS_PADRAO = [
   ['Q', 'Quebrada', 1], ['R', 'Formiga', 1], ['S', 'Toco', 0], ['T', 'Torta', 1], ['U', 'CAP deformado', 1], ['V', 'Ponteiro seco', 1],
   ['Y', 'Anomalia', 1], ['W', 'TO-', 1]
 ].map(([cd, dc, ex]) => ({ cd, dc, exigeDap: !!ex }));
+const TIPOS = ['IPC', 'IFC', 'IFQ6', 'IFQ12'];
 const NAO_DOMINANTE = ['A', 'F', 'H', 'M', 'O', 'Q', 'S', 'V'];
 
 // ---------- estado e armazenamento (IndexedDB, reserva em localStorage) ----------
 const NOVO = () => ({
   v: 3,
-  params: { coletor: '01', capdap: 'C', dapMin: 4, alturasMedir: 10, dominantes: 4, equipe: '', areaPadrao: 400, inventario: 'IPC', tipo: 'Permanente', decLar: null, mapa: 'sat' },
+  params: { coletor: '01', capdap: 'C', dapMin: 4, alturasMedir: 10, dominantes: 4, equipe: '', areaPadrao: 400, inventario: 'IPC', tipo: 'IPC', decLar: null, mapa: 'sat' },
   parcelas: [], covas: {}
 });
 let S = NOVO();
@@ -61,6 +62,8 @@ async function carregar() {
   if (dado) {
     S = Object.assign(NOVO(), dado); S.params = Object.assign(NOVO().params, dado.params || {});
     if (!dado.v || dado.v < 3) migrarV3(dado);
+    S.parcelas.forEach(p => { if (!TIPOS.includes(p.tipo)) p.tipo = 'IPC'; });
+    if (!TIPOS.includes(S.params.tipo)) S.params.tipo = 'IPC';
   }
   CAD = await dbGet('cadastro');
   const l = await dbGet('listas'); if (l) LS = Object.assign(LS, l);
@@ -75,7 +78,7 @@ function migrarV3(dado) {
     p.projId = String(t.cd_lc1 || '?'); p.chave = String(t.talhao || '?');
     p.tal = { projNome: t.dc_lc1 || '', talhao: t.talhao || '', ciclo: t.ciclo, rot: t.rotacao, matgen: t.matgen, plantio: t.plantio, area: t.area, espac: t.espac };
     p.areaM2 = p.forma === 'R' ? null : Math.round(Math.PI * (num(p.raio) || 11.28) ** 2);
-    p.tipo = 'Permanente'; if (p.dtIni && p.dtIni.length === 10) p.dtIni += ' 00:00';
+    if (p.dtIni && p.dtIni.length === 10) p.dtIni += ' 00:00';
   });
   delete S.talhoes; S.params.dominantes = 4; S.params.alturasMedir = 10; S.v = 3; salvar();
 }
@@ -327,7 +330,7 @@ function vTalhao(chave) {
     d.innerHTML = `<h2 style="margin-top:0">Nova parcela · talhão ${esc(t.talhao || chave)}</h2>
       <div style="display:grid;gap:10px"><label class="f">Número da parcela<input id="nNm" inputmode="numeric" value="${prox}"></label>
       <label class="f">Equipe<select id="nEq">${optsEquipe(S.params.equipe)}</select></label>
-      <label class="f">Tipo<select id="nTp">${['Permanente', 'Temporária'].map(x => `<option ${S.params.tipo === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+      <label class="f">Tipo<select id="nTp">${TIPOS.map(x => `<option ${S.params.tipo === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Criar</button></div>`;
     d.onclick = e => {
       const r = e.target.closest('[data-r]'); if (!r) return;
@@ -373,7 +376,7 @@ function aDados(p) {
   app.innerHTML = `<div class="card"><h2>Identificação</h2><div class="grid2">
       <label class="f">Nº parcela<input id="nm" inputmode="numeric" value="${esc(p.nm)}"></label>
       <label class="f">Equipe<select id="equipe">${optsEquipe(p.equipe)}</select></label>
-      <label class="f">Tipo<select id="tipo">${['Permanente', 'Temporária'].map(x => `<option ${p.tipo === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label class="f">Tipo<select id="tipo">${TIPOS.map(x => `<option ${p.tipo === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="f">Início<input id="dtIni" type="datetime-local" value="${esc(dtl)}"></label></div></div>
     <div class="card"><h2>Dimensões</h2><div class="grid2">
       <label class="f">Forma<select id="forma"><option value="C" ${p.forma !== 'R' ? 'selected' : ''}>Circular</option><option value="R" ${p.forma === 'R' ? 'selected' : ''}>Retangular</option></select></label>
@@ -382,7 +385,6 @@ function aDados(p) {
     <div class="card"><h2>Coordenada</h2>
       <p class="mut" style="margin-top:0">Coletada: <b id="gpsTxt">${p.lat != null ? `${fmt(p.lat, 6)}, ${fmt(p.lon, 6)} · alt. ${fmt(p.alt, 0)} m (±${fmt(p.prec, 0)} m)` : '—'}</b></p>
       <button class="btn g w" id="gps">Gravar posição GPS aqui</button></div>
-    <div class="card"><label class="f">Observações<textarea id="obs">${esc(p.obs || '')}</textarea></label></div>
     <button class="btn pri w" id="ir">Ir para coleta de covas</button>`;
   const txtArea = () => { const a = areaParcela(p); $('#area').textContent = p.forma === 'R' ? `Área: ${fmt(a, 1)} m²` : `Raio: ${fmt(Math.sqrt(a / Math.PI), 2)} m`; };
   const dim = () => {
@@ -398,7 +400,7 @@ function aDados(p) {
     else if (id === 'decLar') { p.decLar = num(v); S.params.decLar = p.decLar; }
     else if (id === 'nm') { const n = num(v); if (n) p.nm = n; }
     else if (id === 'dtIni') p.dtIni = v.replace('T', ' ');
-    else if (['tipo', 'equipe', 'obs'].includes(id)) { p[id] = v; if (id === 'equipe') S.params.equipe = v; }
+    else if (['tipo', 'equipe'].includes(id)) { p[id] = v; if (id === 'equipe') S.params.equipe = v; }
     else if (id === 'forma') { p.forma = v; dim(); }
     else return;
     salvar();
@@ -701,9 +703,10 @@ function linhasFazenda(projId) {
   const aoa = [COLS.map(c => ({ t: 's', v: c }))];
   const pid = /^\d+$/.test(projId) ? +projId : projId;
   for (const p of ps) {
+    const tc = talhaoCad(p.chave), matgen = (tc && tc.matgen) || (p.tal && p.tal.matgen) || null;
     const di = serialExcel(p.dtIni), df = serialExcel(p.dtFim || p.dtIni);
     const area = areaParcela(p);
-    const cab = [cel(pid), cel(pid), cel(p.chave), cel(+p.nm), cel(p.tipo || 'Permanente'), cel(p.forma === 'R' ? 'Retangular' : 'Circular'),
+    const cab = [cel(pid), cel(pid), cel(p.chave), cel(+p.nm), cel(p.tipo || 'IPC'), cel(p.forma === 'R' ? 'Retangular' : 'Circular'),
       cel(Math.round(area * 100) / 100), cel(p.forma === 'R' ? num(p.larg) || 0 : 0), cel(p.forma === 'R' ? num(p.comp) || 0 : 0), cel(num(p.decLar) ?? 0), cel(0),
       di == null ? null : { t: 'n', v: di, z: 'mm-dd-yy' }, df == null ? null : { t: 'n', v: df, z: 'mm-dd-yy' }, cel(p.equipe || ''),
       { t: 'n', v: p.lat != null ? Math.round(p.lat * 1e6) : 0, z: '#,##0' }, { t: 'n', v: p.lon != null ? Math.round(p.lon * 1e6) : 0, z: '#,##0' }, cel(p.alt != null ? Math.round(p.alt) : 0),
@@ -711,14 +714,15 @@ function linhasFazenda(projId) {
     for (const c of covasDe(p.id).slice().sort(ordem)) {
       const cs = codsDe(c), medido = S.params.capdap === 'C' ? c.cap : c.dap;
       aoa.push(cab.concat([cel(c.fila), cel(c.cova), cel(c.fuste), cel(0), cel(0), cel(medido ?? 0), null,
-        c.dap != null ? { t: 'n', v: c.dap, z: '#,##0.00' } : cel(0), cel(c.altura ?? 0), cel(cs[0] || null), cel(cs[1] || null), cel(cs[2] || null), cel(c.nota || null), null]));
+        c.dap != null ? { t: 'n', v: c.dap, z: '#,##0.00' } : cel(0), cel(c.altura ?? 0), cel(cs[0] || null), cel(cs[1] || null), cel(cs[2] || null), cel(c.nota || null), cel(matgen)]));
     }
   }
   return { aoa, ps };
 }
-function nomeArquivo(projId) {
+function nomeArquivo(projId, ps) {
+  const tps = [...new Set((ps || []).map(p => p.tipo))];
   const n = semAcento(nomeProj(projId)).replace(/\s+-\s+[A-Z]{2,4}$/i, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
-  return `${hoje().replace(/-/g, '')}_UA_${S.params.inventario || 'IPC'}_${n || projId}.xlsx`;
+  return `${hoje().replace(/-/g, '')}_UA_${tps.length === 1 ? tps[0] : (S.params.inventario || 'IPC')}_${n || projId}.xlsx`;
 }
 async function exportarFazenda(projId) {
   const { aoa, ps } = linhasFazenda(projId);
@@ -728,7 +732,7 @@ async function exportarFazenda(projId) {
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = LARG.map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
-  baixar(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), nomeArquivo(projId));
+  baixar(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), nomeArquivo(projId, ps));
   toast(`Exportado: ${ps.length} parcelas, ${aoa.length - 1} fustes`);
 }
 let ultimoArquivo = null;
