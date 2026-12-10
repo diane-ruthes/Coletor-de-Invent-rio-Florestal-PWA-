@@ -788,8 +788,17 @@ function aCovas(p) {
   $('#sair').onclick = () => limpar();
   $('#cancel').onclick = () => {
     const i = lista.findIndex(c => c.id === edita); if (i < 0) return;
-    const [rem] = lista.splice(i, 1); salvar(); limpar();
-    toast(`Fuste ${rotulo(rem)} excluído`, () => { lista.push(rem); lista.sort(ordem); salvar(); limpar(); });
+    const copia = lista.map(c => Object.assign({}, c));          // para desfazer
+    const [rem] = lista.splice(i, 1);
+    // renumera: fustes da mesma cova; se a cova sumiu, as covas seguintes; se a fila ficou vazia, as filas seguintes
+    const mesmaCova = lista.filter(c => c.fila === rem.fila && c.cova === rem.cova);
+    if (mesmaCova.length) mesmaCova.forEach(c => { if (c.fuste > rem.fuste) c.fuste--; });
+    else {
+      lista.forEach(c => { if (c.cova > rem.cova) c.cova--; });
+      if (!lista.some(c => c.fila === rem.fila)) lista.forEach(c => { if (c.fila > rem.fila) c.fila--; });
+    }
+    lista.sort(ordem); salvar(); limpar();
+    toast(`${rotulo(rem)} excluída · numeração atualizada`, () => { lista.splice(0, lista.length, ...copia); salvar(); limpar(); });
   };
   $('#idDom').onclick = async () => {
     const n = S.params.dominantes;
@@ -817,7 +826,7 @@ function estat(p) {
   const vivos = l.filter(c => c.dap > 0 && !tem(c, 'M')), ds = vivos.map(c => c.dap), hs = l.map(c => c.altura).filter(x => x > 0);
   const media = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
   const h = contAlturas(l);
-  return { reg: l.length, covas: new Set(l.map(c => c.fila + '/' + c.cova)).size, fustes: vivos.length,
+  return { reg: l.length, filas: new Set(l.map(c => c.fila)).size, covas: new Set(l.map(c => c.fila + '/' + c.cova)).size, fustes: vivos.length,
     falhas: l.filter(c => tem(c, 'F')).length, mortas: l.filter(c => tem(c, 'M')).length,
     dap: media(ds), h: media(hs), nh: hs.length, hNorm: h.norm, hDom: h.domH,
     nha: a ? vivos.length / a * 10000 : null, area: a };
@@ -831,7 +840,7 @@ async function finalizarParcela(p) {
 function aResumo(p) {
   const e = estat(p), pend = pendencias(p);
   app.innerHTML = `<div class="kpis">
-      ${[['Covas', e.covas, 0], ['Fustes vivos', e.fustes, 0], ['Falhas', e.falhas, 0, 'indivíduos'], ['Mortas', e.mortas, 0, 'indivíduos'],
+      ${[['Filas', e.filas, 0], ['Covas', e.covas, 0], ['Fustes', e.reg, 0, 'total'], ['Fustes vivos', e.fustes, 0], ['Falhas', e.falhas, 0, 'indivíduos'], ['Mortas', e.mortas, 0, 'indivíduos'],
         ['Alturas coletadas', e.nh, 0, 'total'], ['Alturas normais', null, 0, 'sem código', `${e.hNorm}/${S.params.alturasMedir}`], ['Alturas dominantes', null, 0, 'código D', `${e.hDom}/${S.params.dominantes}`], ['Altura média', e.h, 1, 'm'],
         ['DAP médio', e.dap, 1, 'cm'], ['Fustes por ha', e.nha, 0], ['Área da parcela', e.area, 0, 'm²']]
         .map(([n, v, d, u, txt]) => `<div class="kpi"><span>${n}</span><div class="big">${txt || fmt(v, d)}</div><span>${u || '&nbsp;'}</span></div>`).join('')}</div>
