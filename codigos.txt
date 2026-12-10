@@ -1,0 +1,24 @@
+CD_CODIGO; DC_CODIGO; SG_EXIGE_DAP
+A;ARVORE SUPRIMIDA(HT<1.50M)-APENAS PARA IFQ12;S
+B;Bifurcada > 1,3 m;S
+C;Cancro;S
+D;Dominante;S
+E;Remanescente;S
+F;Falha;N
+G;Galha ;S
+H;Caida;N
+I;Inclinada;S
+K;PONTEIRO PERFILHADO;S
+L;Bifurcada < 1,3 m;S
+M;Morta ou seca;S
+N;Normal;S
+O;Quebra de ponteiro (Lw11);S
+P;Pau Preto;S
+Q;Quebrada;S
+R;formiga;s
+S;Toco;N
+T;Torta;S
+U;CAP DEFORMADO;S
+V;Ponteiro seco;S
+Y; Anomalia;S
+W;TO-

@@ -14,21 +14,26 @@ O app precisa estar num endereço **https**, porque sem isso o GPS e o modo offl
 2. No menu ⋮, toque em **Instalar app** (ou "Adicionar à tela inicial").
 3. Abra o app uma vez com internet. A partir daí ele funciona offline.
 
-## Uso no campo
-- **Cadastro:** Menu → Importar cadastro (.xlsx ou .csv). Use "Modelo .xlsx" para ver as colunas. Cada linha é uma parcela, com os dados do talhão.
-- **Mapa offline:** antes de ir a campo, com internet, abra o talhão e toque em "Baixar mapa offline".
-- **Parcela:** a aba Dados tem forma, raio/dimensões, equipe e o botão "Gravar posição GPS". Na aba Navegar ficam a seta, a distância e o rumo até a parcela, o mapa e a rota no Google Maps.
-- **Covas:** fila/cova/fuste avançam sozinhos. Para cada cova, informe o CAP ou o DAP e, se for medida, a altura, e marque os códigos (até 3). Um código sem DAP, como F (falha) ou M (morta), bloqueia o campo de diâmetro. Toque numa linha da tabela para corrigir ou excluir (dá para desfazer).
-- **Resumo:** mostra DAP médio, Dg, altura média, área basal/ha, fustes/ha, % de falhas e a checagem de alturas e dominantes antes de concluir.
-- **Exportar:** Menu → Exportar Excel (abas PARCELAS, COVAS, RESUMO, com colunas no padrão sif_: cd_lc1, cd_talhao, nm_parcela, nm_fila, nm_cova, nm_fuste, nm_dap, nm_altura, cd_01…). Também dá para exportar CSV e compartilhar por WhatsApp/e-mail.
-- **Backup:** Menu → Backup (.json). Faça backup ao fim de cada dia. Os dados ficam só no aparelho.
-- **Modo sol:** o ícone ☀ no topo ativa o alto contraste.
+## Cadastro, equipes e códigos (atualização automática)
+Três arquivos do repositório alimentam o app:
+- `cadastro.txt`: talhões (exportação do sistema, separada por TAB, com as colunas Id Projeto, Chave, Projeto, Localidade, Talhão, Ciclo, Rotação, Tipo, …, Área (ha)). Só entram as linhas com Tipo = Plantio.
+- `equipes.txt`: uma pessoa por linha (a primeira linha CD_EQUIPE é ignorada).
+- `codigos.txt`: `código;descrição;S/N` (S = exige CAP).
 
+Para atualizar, substitua o arquivo no GitHub mantendo o **mesmo nome**. Cada celular baixa a versão nova sozinho na próxima vez que abrir o app com internet. Sem internet, ele usa a última versão baixada.
+
+## Uso no campo
+- **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo).
+- **Dados:** área (400 m² por padrão), Dec. largura, GPS e observações.
+- **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e abre a sequência de alturas pendentes (dominantes e quebradas): digite a altura e toque em Enter/Salvar para ir direto ao próximo fuste.
+- **Exportar:** botão "Exportar Excel" dentro da fazenda ou no Menu. O arquivo sai no modelo da planilha de inventário (aba Planilha1, colunas CD_FAZENDA … DC_MAT_GEN, uma linha por fuste), com o nome `AAAAMMDD_UA_IPC_NOME_DA_FAZENDA.xlsx`.
+- **Backup:** Menu → Backup (.json) ao fim de cada dia. As coletas ficam só no aparelho.
 ## Parâmetros (Menu)
-Nº do coletor, CAP ou DAP no campo, DAP mínimo, alturas e dominantes por parcela, equipes e tabela de códigos (código;descrição;S/N exige DAP).
+Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por parcela, área padrão (400 m²) e nome do inventário (IPC) usado no arquivo exportado.
 
 ## Arquivos
 - `index.html`, `app.js`: o app
 - `sw.js`: modo offline e cache do mapa
 - `manifest.webmanifest`, `icon-*.png`: instalação
+- `cadastro.txt`, `equipes.txt`, `codigos.txt`: dados atualizáveis
 - `vendor/`: Leaflet (mapa) e SheetJS (Excel), incluídos para funcionar offline

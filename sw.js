@@ -1,5 +1,5 @@
 // Service worker: app funciona 100% offline e guarda os blocos de mapa já vistos.
-const VERSAO = 'inv-v2';
+const VERSAO = 'inv-v3';
 const SHELL = [
   './', './index.html', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
@@ -15,7 +15,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO && k !== TILES).map(k => caches.delete(k))))
+    caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO && k !== VERSAO + '-dados' && k !== TILES).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -40,6 +40,15 @@ self.addEventListener('fetch', e => {
         return r;
       } catch (err) { return new Response('', { status: 504 }); }
     }));
+    return;
+  }
+  // cadastro, equipes e códigos: sempre tenta a versão mais nova do repositório; sem internet usa a última baixada
+  if (url.origin === location.origin && /\.txt$/i.test(url.pathname)) {
+    const chave = url.origin + url.pathname;
+    e.respondWith(fetch(e.request, { cache: 'no-store' }).then(r => {
+      if (r.ok) { const copia = r.clone(); caches.open(VERSAO + '-dados').then(c => c.put(chave, copia)); }
+      return r;
+    }).catch(() => caches.open(VERSAO + '-dados').then(c => c.match(chave)).then(hit => hit || new Response('', { status: 504 }))));
     return;
   }
   if (url.origin === location.origin) {
