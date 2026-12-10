@@ -692,7 +692,8 @@ function aCovas(p) {
     <div class="card" id="pend" hidden></div>
     <button class="btn g w" id="idDom" style="margin-bottom:12px">Finalizar CAPs e identificar dominantes</button>
     <div class="card" style="padding:8px"><div class="scroll"><table class="tb"><thead><tr><th>F/C/Fu</th><th>${ehCap ? 'CAP' : 'DAP'}</th><th>DAP</th><th>Alt</th><th>Cód</th></tr></thead><tbody id="tb"></tbody></table></div>
-      <p class="mut" style="margin:6px">Toque numa linha para corrigir.</p></div>`;
+      <p class="mut" style="margin:6px">Toque numa linha para corrigir.</p></div>
+    ${p.status === 'F' ? `<div class="card"><b>Parcela finalizada</b> em ${esc(p.dtFim || '')}.</div>` : '<button class="btn pri w" id="finalizar" style="min-height:64px;font-size:20px">Finalizar parcela</button>'}`;
   const med = $('#med'), alt = $('#alt');
   const pintaPos = () => { for (const k of ['fila', 'cova', 'fuste']) $('#v_' + k).textContent = pos[k]; };
   const exigeDap = () => cods.every(c => (codigo(c) || { exigeDap: true }).exigeDap);
@@ -775,6 +776,7 @@ function aCovas(p) {
     else if (h) { const c = lista.find(x => x.id === h.dataset.h); if (c) carregarEdicao(c, true); }
   };
   $('#salvar').onclick = salvarCova;
+  const fz = $('#finalizar'); if (fz) fz.onclick = () => finalizarParcela(p);
   $('#fuste').onclick = () => {
     if (!lista.length) return;
     const u = lista[lista.length - 1];
@@ -811,31 +813,35 @@ function aCovas(p) {
 
 // --- resumo da parcela ---
 function estat(p) {
-  const l = covasDe(p.id), a = areaParcela(p);
-  const vivos = l.filter(c => c.dap > 0), ds = vivos.map(c => c.dap), hs = l.map(c => c.altura).filter(x => x > 0);
-  const covas = new Set(l.map(c => c.fila + '/' + c.cova)).size;
-  const falhas = new Set(l.filter(c => codsDe(c).some(x => x === 'F' || x === 'M' || x === 'S')).map(c => c.fila + '/' + c.cova)).size;
-  const g = ds.reduce((s, d) => s + Math.PI * d * d / 40000, 0);
+  const l = covasDe(p.id), a = areaParcela(p), tem = (c, x) => codsDe(c).includes(x);
+  const vivos = l.filter(c => c.dap > 0 && !tem(c, 'M')), ds = vivos.map(c => c.dap), hs = l.map(c => c.altura).filter(x => x > 0);
   const media = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
-  const dg = ds.length ? Math.sqrt(ds.reduce((s, d) => s + d * d, 0) / ds.length) : null;
-  return { reg: l.length, covas, fustes: vivos.length, pf: covas ? falhas / covas * 100 : null, dap: media(ds), dg, dmin: ds.length ? Math.min(...ds) : null, dmax: ds.length ? Math.max(...ds) : null, h: media(hs), gha: a ? g / a * 10000 : null, nha: a ? vivos.length / a * 10000 : null, area: a };
+  const h = contAlturas(l);
+  return { reg: l.length, covas: new Set(l.map(c => c.fila + '/' + c.cova)).size, fustes: vivos.length,
+    falhas: l.filter(c => tem(c, 'F')).length, mortas: l.filter(c => tem(c, 'M')).length,
+    dap: media(ds), h: media(hs), nh: hs.length, hNorm: h.norm, hDom: h.domH,
+    nha: a ? vivos.length / a * 10000 : null, area: a };
+}
+async function finalizarParcela(p) {
+  const pend = pendencias(p);
+  if (pend.length && !(await confirmar('As informações desta parcela estão incompletas:', 'Finalizar mesmo assim', true, pend, 'Deseja finalizar a parcela mesmo assim?'))) return;
+  p.status = 'F'; p.dtFim = agora(); salvar(); toast(`Parcela ${p.nm} finalizada ✓`);
+  if (p.prog) ir('#pf=' + p.prog.m + '~' + p.projId); else ir('#t=' + encodeURIComponent(p.chave));
 }
 function aResumo(p) {
   const e = estat(p), pend = pendencias(p);
   app.innerHTML = `<div class="kpis">
-      ${[['Covas', e.covas, 0], ['Fustes vivos', e.fustes, 0], ['Falhas/mortas', e.pf, 1, '%'], ['DAP médio', e.dap, 1, 'cm'], ['Dg (quadrático)', e.dg, 1, 'cm'], ['DAP mín–máx', null, 0, '', `${fmt(e.dmin, 1)}–${fmt(e.dmax, 1)}`], ['Altura média', e.h, 1, 'm'], ['Área basal', e.gha, 2, 'm²/ha'], ['Fustes por ha', e.nha, 0], ['Área da parcela', e.area, 0, 'm²']]
+      ${[['Covas', e.covas, 0], ['Fustes vivos', e.fustes, 0], ['Falhas', e.falhas, 0, 'indivíduos'], ['Mortas', e.mortas, 0, 'indivíduos'],
+        ['Alturas coletadas', e.nh, 0, 'total'], ['Alturas normais', null, 0, 'sem código', `${e.hNorm}/${S.params.alturasMedir}`], ['Alturas dominantes', null, 0, 'código D', `${e.hDom}/${S.params.dominantes}`], ['Altura média', e.h, 1, 'm'],
+        ['DAP médio', e.dap, 1, 'cm'], ['Fustes por ha', e.nha, 0], ['Área da parcela', e.area, 0, 'm²']]
         .map(([n, v, d, u, txt]) => `<div class="kpi"><span>${n}</span><div class="big">${txt || fmt(v, d)}</div><span>${u || '&nbsp;'}</span></div>`).join('')}</div>
     <div class="card" style="margin-top:12px"><h2>Checagem antes de concluir</h2>
       ${pend.length ? `<ul style="margin:0;padding-left:20px;color:var(--warn);font-weight:600">${pend.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p style="margin:0;color:var(--ok);font-weight:700">✓ Tudo completo: GPS, equipe, alturas normais, dominantes e quebradas.</p>'}</div>
     ${p.status === 'F'
       ? `<div class="card"><b>Parcela concluída</b> em ${esc(p.dtFim || '')}.</div><button class="btn w" id="reabrir">Reabrir parcela</button>`
-      : '<button class="btn pri w" id="concluir" style="min-height:64px">Concluir parcela</button>'}`;
+      : '<button class="btn pri w" id="concluir" style="min-height:64px">Finalizar parcela</button>'}`;
   const c = $('#concluir'), r = $('#reabrir');
-  if (c) c.onclick = async () => {
-    if (pend.length && !(await confirmar('As informações desta parcela estão incompletas:', 'Finalizar mesmo assim', true, pend, 'Deseja finalizar a parcela mesmo assim?'))) return;
-    p.status = 'F'; p.dtFim = agora(); salvar(); toast('Parcela concluída ✓');
-    ir('#t=' + encodeURIComponent(p.chave));
-  };
+  if (c) c.onclick = () => finalizarParcela(p);
   if (r) r.onclick = () => { p.status = 'A'; salvar(); render(); };
 }
 
