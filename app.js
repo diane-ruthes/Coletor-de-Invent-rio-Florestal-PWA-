@@ -842,7 +842,7 @@ function aResumo(p) {
   app.innerHTML = `<div class="kpis">
       ${[['Filas', e.filas, 0], ['Covas', e.covas, 0], ['Fustes', e.reg, 0, 'total'], ['Fustes vivos', e.fustes, 0], ['Falhas', e.falhas, 0, 'indivíduos'], ['Mortas', e.mortas, 0, 'indivíduos'],
         ['Alturas coletadas', e.nh, 0, 'total'], ['Alturas normais', null, 0, 'sem código', `${e.hNorm}/${S.params.alturasMedir}`], ['Alturas dominantes', null, 0, 'código D', `${e.hDom}/${S.params.dominantes}`], ['Altura média', e.h, 1, 'm'],
-        ['DAP médio', e.dap, 1, 'cm'], ['Fustes por ha', e.nha, 0], ['Área da parcela', e.area, 0, 'm²']]
+        ['DAP médio', e.dap, 1, 'cm'], ['Fustes por ha', e.nha, 0]]
         .map(([n, v, d, u, txt]) => `<div class="kpi"><span>${n}</span><div class="big">${txt || fmt(v, d)}</div><span>${u || '&nbsp;'}</span></div>`).join('')}</div>
     <div class="card" style="margin-top:12px"><h2>Checagem antes de concluir</h2>
       ${pend.length ? `<ul style="margin:0;padding-left:20px;color:var(--warn);font-weight:600">${pend.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p style="margin:0;color:var(--ok);font-weight:700">✓ Tudo completo: GPS, equipe, alturas normais, dominantes e quebradas.</p>'}</div>
