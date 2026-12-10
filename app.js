@@ -706,7 +706,7 @@ function aCovas(p) {
     const a = contAlturas(lista), m = S.params.alturasMedir, d = S.params.dominantes;
     $('#cont').innerHTML = `<span class="pill ${a.norm >= m ? 'F' : 'A'}">Alt. normais ${a.norm}/${m}</span><span class="pill ${a.dom >= d && a.domH >= a.dom ? 'F' : 'A'}">Dominantes ${a.domH}/${d}</span>${a.queb ? `<span class="pill ${a.quebH >= a.queb ? 'F' : 'A'}">Quebradas ${a.quebH}/${a.queb}</span>` : ''}<span class="pill">${lista.length} fustes</span>`;
     const pend = pendentesAltura(lista), el = $('#pend'); el.hidden = !pend.length;
-    el.innerHTML = pend.length ? `<h2>Alturas pendentes (${pend.length})</h2><p class="mut" style="margin-top:0">Toque para medir. Depois de salvar, o app pula sozinho para a próxima.</p><div class="chips">${pend.map(c => `<button class="chip" data-h="${esc(c.id)}">${rotulo(c)} <small>${codsDe(c).filter(x => x === 'D' || x === 'Q').join('')} · ${ehCap ? 'CAP' : 'DAP'} ${fmt(ehCap ? c.cap : c.dap, 1)}</small></button>`).join('')}</div>` : '';
+    el.innerHTML = pend.length ? `<h2>Alturas pendentes (${pend.length})</h2><p class="mut" style="margin-top:0">Toque em qualquer uma para medir a altura, na ordem que preferir.</p><div class="chips">${pend.map(c => `<button class="chip" data-h="${esc(c.id)}">${rotulo(c)} <small>${codsDe(c).filter(x => x === 'D' || x === 'Q').join('')} · ${ehCap ? 'CAP' : 'DAP'} ${fmt(ehCap ? c.cap : c.dap, 1)}</small></button>`).join('')}</div>` : '';
   };
   const pintaTabela = () => {
     $('#tb').innerHTML = lista.slice().reverse().slice(0, 80).map(c => `<tr data-id="${esc(c.id)}" class="${c.id === edita ? 'sel' : ''}"><td>${rotulo(c)}</td><td>${fmt(ehCap ? c.cap : c.dap, 1)}</td><td>${fmt(c.dap, 1)}</td><td>${fmt(c.altura, 1)}</td><td>${esc(codsDe(c).join(' '))}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhuma cova ainda.</td></tr>';
@@ -752,10 +752,10 @@ function aCovas(p) {
     };
     if (edita) {
       const atual = lista.find(c => c.id === edita); Object.assign(atual, dados); lista.sort(ordem); salvar();
-      // segue para o próximo fuste que ainda precisa de altura (depois deste na parcela)
-      const pend = pendentesAltura(lista), prox = pend.find(c => ordem(c, atual) > 0) || pend[0];
+      // segue para a próxima cova da sequência da fila (fila/cova/fuste)
+      const prox = lista.find(c => ordem(c, atual) > 0);
       if (prox) { pintaCont(); carregarEdicao(prox, true); toast(`Salvo ${rotulo(atual)} → próxima: ${rotulo(prox)}`); }
-      else { limpar(); toast(dados.altura > 0 ? 'Todas as alturas pendentes foram medidas ✓' : 'Cova atualizada'); }
+      else { limpar(); toast('Fim da parcela: última cova atualizada'); }
       return;
     }
     lista.push(Object.assign({ id: uid() }, dados)); lista.sort(ordem);
@@ -800,8 +800,8 @@ function aCovas(p) {
     sel.forEach(c => { if (!codsDe(c).includes('D')) setC(c, ['D'].concat(codsDe(c).filter(x => x !== 'N'))); });
     salvar();
     toast(`${sel.length} dominantes: ${sel.map(rotulo).join(', ')}${sel.length < n ? ' (faltam árvores aptas)' : ''}`);
-    const pend = pendentesAltura(lista);
-    if (pend.length) { pintaCont(); carregarEdicao(pend[0], true); } else limpar();
+    limpar();
+    const el = $('#pend'); if (!el.hidden) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   med.oninput = alt.oninput = validar;
   med.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (edita) salvarCova(); else alt.focus(); } };

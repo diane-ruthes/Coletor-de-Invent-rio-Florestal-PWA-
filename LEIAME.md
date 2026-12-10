@@ -33,7 +33,7 @@ Nos celulares: **Iniciar coleta** → equipe → mês → fazenda → toque no n
 - **Menu inicial:** ao abrir o app aparecem **Iniciar coleta** (pergunta a equipe, que fica automática nas parcelas) e **Enviar dados** (gera um Excel por fazenda e abre o envio por WhatsApp, e-mail ou Drive).
 - **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6, IFQ12 ou Auditoria).
 - **Dados:** área (400 m² por padrão), Dec. largura e GPS.
-- **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e abre a sequência de alturas pendentes (dominantes e quebradas): digite a altura e toque em Enter/Salvar para ir direto ao próximo fuste.
+- **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. Ao corrigir ou medir a altura de uma cova, Enter/Salvar leva para a próxima cova da sequência da fila. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e lista as alturas pendentes (dominantes e quebradas), que podem ser medidas em qualquer ordem.
 - **Exportar:** botão "Exportar Excel" dentro da fazenda ou no Menu. O arquivo sai no modelo da planilha de inventário (aba Planilha1, colunas CD_FAZENDA … DC_MAT_GEN, uma linha por fuste), com o nome `AAAAMMDD_UA_<TIPO>_NOME_DA_FAZENDA.xlsx` e o material genético (DC_MAT_GEN) preenchido pelo cadastro.
 - **Backup:** Menu → Backup (.json) ao fim de cada dia. As coletas ficam só no aparelho.
 ## Parâmetros (Menu)
