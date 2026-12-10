@@ -107,6 +107,15 @@ table.tb tr.sel td{background:#fff1e6}
 #toast button{background:none;border:0;color:#ffb27a;font-weight:800;min-height:44px;cursor:pointer}
 dialog{border:0;border-radius:16px;padding:18px;max-width:440px;width:calc(100% - 24px);background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.5)}
+.home{display:flex;align-items:center;gap:16px;width:100%;min-height:104px;padding:16px 18px;border-radius:18px;border:2px solid var(--g);background:var(--card);color:var(--g);text-align:left;cursor:pointer;position:relative}
+.home.pri{background:var(--g);color:#fff}
+.home svg{width:44px;height:44px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.home b{display:block;font-size:22px}
+.home small{display:block;font-size:15px;opacity:.85}
+.badge{position:absolute;top:10px;right:12px;background:var(--acc);color:#fff;font-style:normal;font-weight:800;border-radius:999px;min-width:28px;height:28px;display:grid;place-items:center;padding:0 8px}
+.card.sel{cursor:pointer}.card.sel.on{border:2px solid var(--g);background:var(--lg)}
+.ck{width:32px;height:32px;border-radius:8px;border:2px solid var(--g);display:grid;place-items:center;font-weight:800;color:#fff;flex:none}
+.card.sel.on .ck{background:var(--g)}
 .empty{text-align:center;padding:28px 12px}
 .empty svg{width:96px;height:96px}
 .leaflet-container{font:inherit}

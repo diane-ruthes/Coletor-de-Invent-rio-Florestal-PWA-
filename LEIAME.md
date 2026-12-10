@@ -23,6 +23,7 @@ Três arquivos do repositório alimentam o app:
 Para atualizar, substitua o arquivo no GitHub mantendo o **mesmo nome**. Cada celular baixa a versão nova sozinho na próxima vez que abrir o app com internet. Sem internet, ele usa a última versão baixada.
 
 ## Uso no campo
+- **Menu inicial:** ao abrir o app aparecem **Iniciar coleta** (pergunta a equipe, que fica automática nas parcelas) e **Enviar dados** (gera um Excel por fazenda e abre o envio por WhatsApp, e-mail ou Drive).
 - **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6 ou IFQ12).
 - **Dados:** área (400 m² por padrão), Dec. largura e GPS.
 - **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e abre a sequência de alturas pendentes (dominantes e quebradas): digite a altura e toque em Enter/Salvar para ir direto ao próximo fuste.

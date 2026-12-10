@@ -200,13 +200,88 @@ function render() {
   if (rota.p) return vParcela(rota.p, rota.aba || 'dados');
   if (rota.t) return vTalhao(rota.t);
   if (rota.f) return vFazenda(rota.f);
-  vInicio();
+  if (rota.coleta !== undefined) return vInicio();
+  if (rota.equipe !== undefined) return vEquipe();
+  if (rota.enviar !== undefined) return vEnviar();
+  vHome();
 }
 
-// ---------- tela inicial: escolher fazenda ----------
+// ---------- menu inicial ----------
+function vHome() {
+  topo('Inventário florestal', `Coletor ${S.params.coletor}${S.params.equipe ? ' · Equipe ' + S.params.equipe : ''}`);
+  const comDados = S.parcelas.filter(p => covasDe(p.id).length);
+  const naoEnv = comDados.filter(p => !p.enviado);
+  const abertas = S.parcelas.filter(p => p.status !== 'F');
+  app.innerHTML = `<div style="display:grid;gap:14px;margin-top:8px">
+    <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
+    <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
+    ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
+    <button class="btn w" id="hCfg">Configurações</button></div>`;
+  $('#hColeta').onclick = () => ir('#equipe');
+  $('#hEnviar').onclick = () => ir('#enviar');
+  $('#hCfg').onclick = () => ir('#menu');
+  app.onclick = e => { const li = e.target.closest('[data-p]'); if (li) ir('#p=' + li.dataset.p + '&aba=covas'); };
+}
+function vEquipe() {
+  topo('Qual é a equipe?', 'Iniciar coleta', true);
+  const lista = LS.equipes.length ? LS.equipes : [];
+  app.innerHTML = `<label class="f" style="margin-bottom:12px">Buscar<input id="busca" type="search" placeholder="Nome" autocomplete="off"></label>
+    <div class="card" style="padding:0"><ul class="list" id="le"></ul></div>
+    ${lista.length ? '' : '<p class="mut">Lista de equipes ainda não baixada. Abra com internet ou digite abaixo.</p>'}
+    <label class="f">Outro nome<input id="outro" autocomplete="off" style="text-transform:uppercase"></label>
+    <button class="btn g w" id="ok" style="margin-top:10px">Usar este nome</button>`;
+  const desenhar = q => {
+    const nq = norm(q);
+    $('#le').innerHTML = lista.filter(x => !nq || norm(x).includes(nq)).map(x => `<li class="it" data-e="${esc(x)}"><div class="t"><b>${esc(x)}</b></div>${x === S.params.equipe ? '<span class="pill F">Última</span>' : ''}</li>`).join('') || '<li class="it mut">Nenhum nome encontrado.</li>';
+  };
+  desenhar('');
+  const escolher = eq => { S.params.equipe = eq; salvar(); toast('Equipe: ' + eq); location.replace('#coleta'); };
+  $('#busca').oninput = e => desenhar(e.target.value);
+  app.onclick = e => { const li = e.target.closest('[data-e]'); if (li) escolher(li.dataset.e); };
+  $('#ok').onclick = () => { const v = $('#outro').value.trim().toUpperCase(); if (v) escolher(v); else toast('Digite o nome'); };
+}
+function vEnviar() {
+  topo('Enviar dados', 'Excel por fazenda, no modelo da planilha', true);
+  const comDados = S.parcelas.filter(p => covasDe(p.id).length);
+  if (!comDados.length) { app.innerHTML = '<div class="card empty"><h2>Nenhuma coleta para enviar</h2><p class="mut">As parcelas com covas lançadas aparecem aqui.</p></div>'; return; }
+  const fazs = [...new Set(comDados.map(p => p.projId))];
+  const sel = new Set(fazs.filter(id => comDados.some(p => p.projId === id && !p.enviado)));
+  if (!sel.size) fazs.forEach(id => sel.add(id));
+  const desenhar = () => {
+    app.innerHTML = `<p class="mut" style="margin-top:0">Escolha as fazendas e toque em Enviar. O celular abre as opções de envio (WhatsApp, e-mail, Drive…) com um Excel por fazenda.</p>
+      ${fazs.map(id => {
+        const ps = comDados.filter(p => p.projId === id), ne = ps.filter(p => !p.enviado), ab = ps.filter(p => p.status !== 'F');
+        return `<div class="card sel ${sel.has(id) ? 'on' : ''}" data-s="${esc(id)}"><div class="row"><span class="ck">${sel.has(id) ? '✓' : ''}</span><div style="flex:1"><b>${esc(nomeProj(id))}</b><div class="mut">${ps.length} parcelas · ${ps.reduce((s, p) => s + covasDe(p.id).length, 0)} fustes · ${ne.length ? ne.length + ' não enviada(s)' : 'já enviada'}</div>
+          ${ab.length ? `<div class="alert">Não concluída(s): ${ab.map(p => esc((p.tal.talhao || p.chave) + ' P' + p.nm)).join(', ')}</div>` : ''}</div></div></div>`;
+      }).join('')}
+      <button class="btn pri w" id="env" style="min-height:64px;font-size:20px">Enviar ${sel.size} fazenda(s)</button>
+      <button class="btn w" id="bx" style="margin-top:10px">Só baixar os arquivos no celular</button>`;
+  };
+  desenhar();
+  const arquivos = () => [...sel].map(id => { const { aoa, ps } = linhasFazenda(id); return { f: new File([planilha(aoa)], nomeArquivo(id, ps), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), ps }; }).filter(x => x.ps.length);
+  const marcar = lst => { const t = agora(); lst.forEach(x => x.ps.forEach(p => p.enviado = t)); salvar(); };
+  app.onclick = async e => {
+    const c = e.target.closest('[data-s]');
+    if (c) { const id = c.dataset.s; sel.has(id) ? sel.delete(id) : sel.add(id); desenhar(); return; }
+    if (e.target.closest('#env')) {
+      if (!sel.size) return toast('Selecione ao menos uma fazenda');
+      const lst = arquivos(), files = lst.map(x => x.f);
+      try {
+        if (navigator.canShare && navigator.canShare({ files })) {
+          await navigator.share({ files, title: 'Inventário ' + hoje(), text: `Inventário – coletor ${S.params.coletor} – ${S.params.equipe || ''}` });
+          marcar(lst); toast('Dados enviados ✓'); desenhar();
+        } else { files.forEach(f => baixar(f, f.name)); marcar(lst); toast('Este celular não permite compartilhar: arquivos baixados na pasta Downloads'); desenhar(); }
+      } catch (err) { if (err && err.name !== 'AbortError') toast('Envio cancelado: ' + err.message); }
+    }
+    if (e.target.closest('#bx')) { if (!sel.size) return toast('Selecione ao menos uma fazenda'); arquivos().forEach(x => baixar(x.f, x.f.name)); toast('Arquivos baixados na pasta Downloads'); }
+  };
+}
+
+// ---------- coleta: escolher fazenda ----------
 const progresso = ps => ({ n: ps.length, f: ps.filter(p => p.status === 'F').length });
 function vInicio() {
-  topo('Inventário florestal', `Coletor ${S.params.coletor}${CAD ? ` · cadastro de ${CAD.data.slice(8, 10)}/${CAD.data.slice(5, 7)}` : ''}`);
+  if (!S.params.equipe) return location.replace('#equipe');
+  topo('Escolher fazenda', `Equipe ${S.params.equipe}${CAD ? ` · cadastro de ${CAD.data.slice(8, 10)}/${CAD.data.slice(5, 7)}` : ''}`, true);
   const emColeta = {};
   S.parcelas.forEach(p => { (emColeta[p.projId] = emColeta[p.projId] || []).push(p); });
   const blocoColeta = Object.keys(emColeta).length ? `<div class="card" style="padding:0"><h2 style="padding:12px 14px 0">Fazendas em coleta</h2><ul class="list">${Object.entries(emColeta).map(([id, ps]) => {
@@ -329,17 +404,17 @@ function vTalhao(chave) {
     const d = $('#dlg');
     d.innerHTML = `<h2 style="margin-top:0">Nova parcela · talhão ${esc(t.talhao || chave)}</h2>
       <div style="display:grid;gap:10px"><label class="f">Número da parcela<input id="nNm" inputmode="numeric" value="${prox}"></label>
-      <label class="f">Equipe<select id="nEq">${optsEquipe(S.params.equipe)}</select></label>
+      <p style="margin:0">Equipe: <b>${esc(S.params.equipe || '—')}</b></p>
       <label class="f">Tipo<select id="nTp">${TIPOS.map(x => `<option ${S.params.tipo === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-r="0">Cancelar</button><button class="btn pri" data-r="1">Criar</button></div>`;
     d.onclick = e => {
       const r = e.target.closest('[data-r]'); if (!r) return;
       if (r.dataset.r === '0') return d.close();
-      const nm = num($('#nNm').value), eq = $('#nEq').value;
+      const nm = num($('#nNm').value), eq = S.params.equipe;
       if (!nm) return toast('Informe o número da parcela');
-      if (!eq) return toast('Selecione a equipe');
+      if (!eq) { d.close(); return ir('#equipe'); }
       if (ps.some(p => +p.nm === nm)) return toast('Já existe essa parcela neste talhão');
-      S.params.equipe = eq; S.params.tipo = $('#nTp').value;
+      S.params.tipo = $('#nTp').value;
       const p = { id: uid(), projId, chave, tal: { projNome: nomeProj(projId), talhao: t.talhao, ciclo: t.ciclo, rot: t.rot, matgen: t.matgen, especie: t.especie, plantio: t.plantio, area: t.area, espac: t.espac },
         nm, tipo: S.params.tipo, forma: 'C', areaM2: S.params.areaPadrao, larg: null, comp: null, decLar: S.params.decLar, equipe: eq, dtIni: agora(), status: 'P' };
       S.parcelas.push(p); salvar(); d.close(); ir('#p=' + p.id);
@@ -724,15 +799,18 @@ function nomeArquivo(projId, ps) {
   const n = semAcento(nomeProj(projId)).replace(/\s+-\s+[A-Z]{2,4}$/i, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
   return `${hoje().replace(/-/g, '')}_UA_${tps.length === 1 ? tps[0] : (S.params.inventario || 'IPC')}_${n || projId}.xlsx`;
 }
+function planilha(aoa) {
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = LARG.map(w => ({ wch: w }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+}
 async function exportarFazenda(projId) {
   const { aoa, ps } = linhasFazenda(projId);
   if (!ps.length) return toast('Nenhuma parcela com covas nesta fazenda.');
   const abertas = ps.filter(p => p.status !== 'F');
   if (abertas.length && !(await confirmar(`${abertas.length} parcela(s) ainda não concluída(s): ${abertas.map(p => p.chave + ' P' + p.nm).join(', ')}.`, 'Exportar assim mesmo'))) return;
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = LARG.map(w => ({ wch: w }));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
-  baixar(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), nomeArquivo(projId, ps));
+  baixar(planilha(aoa), nomeArquivo(projId, ps));
   toast(`Exportado: ${ps.length} parcelas, ${aoa.length - 1} fustes`);
 }
 let ultimoArquivo = null;
@@ -753,7 +831,7 @@ async function compartilhar() {
 // ---------- menu / parâmetros ----------
 function vMenu() {
   const P = S.params;
-  topo('Menu e parâmetros', 'Configuração do coletor', true);
+  topo('Configurações', 'Coletor, exportação e cadastro', true);
   const fazs = [...new Set(S.parcelas.filter(p => covasDe(p.id).length).map(p => p.projId))];
   app.innerHTML = `<div class="card"><h2>Exportar Excel (modelo da planilha de inventário)</h2>
       ${fazs.length ? `<div style="display:grid;gap:8px">${fazs.map(id => `<button class="btn g" data-x="${esc(id)}">${esc(nomeProj(id))}</button>`).join('')}</div>` : '<p class="mut" style="margin:0">Nenhuma coleta ainda.</p>'}
