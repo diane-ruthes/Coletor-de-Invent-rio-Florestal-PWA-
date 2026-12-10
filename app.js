@@ -30,7 +30,7 @@ const CODIGOS_PADRAO = [
   ['Q', 'Quebrada', 1], ['R', 'Formiga', 1], ['S', 'Toco', 0], ['T', 'Torta', 1], ['U', 'CAP deformado', 1], ['V', 'Ponteiro seco', 1],
   ['Y', 'Anomalia', 1], ['W', 'TO-', 1]
 ].map(([cd, dc, ex]) => ({ cd, dc, exigeDap: !!ex }));
-const TIPOS = ['IPC', 'IFC', 'IFQ6', 'IFQ12'];
+const TIPOS = ['IPC', 'IFC', 'IFQ6', 'IFQ12', 'Auditoria'];
 const NAO_DOMINANTE = ['A', 'F', 'H', 'M', 'O', 'Q', 'S', 'V'];
 
 // ---------- estado e armazenamento (IndexedDB, reserva em localStorage) ----------

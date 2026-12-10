@@ -24,7 +24,7 @@ Para atualizar, substitua o arquivo no GitHub mantendo o **mesmo nome**. Cada ce
 
 ## Uso no campo
 - **Menu inicial:** ao abrir o app aparecem **Iniciar coleta** (pergunta a equipe, que fica automática nas parcelas) e **Enviar dados** (gera um Excel por fazenda e abre o envio por WhatsApp, e-mail ou Drive).
-- **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6 ou IFQ12).
+- **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6, IFQ12 ou Auditoria).
 - **Dados:** área (400 m² por padrão), Dec. largura e GPS.
 - **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e abre a sequência de alturas pendentes (dominantes e quebradas): digite a altura e toque em Enter/Salvar para ir direto ao próximo fuste.
 - **Exportar:** botão "Exportar Excel" dentro da fazenda ou no Menu. O arquivo sai no modelo da planilha de inventário (aba Planilha1, colunas CD_FAZENDA … DC_MAT_GEN, uma linha por fuste), com o nome `AAAAMMDD_UA_<TIPO>_NOME_DA_FAZENDA.xlsx` e o material genético (DC_MAT_GEN) preenchido pelo cadastro.
