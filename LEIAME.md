@@ -22,6 +22,13 @@ Três arquivos do repositório alimentam o app:
 
 Para atualizar, substitua o arquivo no GitHub mantendo o **mesmo nome**. Cada celular baixa a versão nova sozinho na próxima vez que abrir o app com internet. Sem internet, ele usa a última versão baixada.
 
+## Programação das equipes (administração)
+Página só para o escritório: `admin.html` (ex.: https://diane-ruthes.github.io/Coletor-de-Invent-rio-Florestal-PWA-/admin.html). Ela não aparece no app.
+1. Suba o cronograma do mês (.xlsx com a aba de talhões, que tem a coluna Mês, e a aba PARCELAS_xxx, que tem Chave, NM_PARCELA, POINT_X e POINT_Y em UTM 22S). O tipo (IPC/IFC/IFQ6/IFQ12/Auditoria) vem do nome da aba.
+2. Confira a lista (mês → fazenda → talhão) e o mapa e clique em **Adicionar à programação**. Subir de novo o mesmo mês e tipo substitui o anterior.
+3. Clique em **Publicar programação** (precisa de um token do GitHub com permissão Contents: Read and write) ou baixe o `programacao.json` e suba no repositório.
+Nos celulares: **Iniciar coleta** → equipe → mês → fazenda → toque no número da parcela. A parcela abre já com a seta até o ponto programado. Todas as equipes veem todas as parcelas.
+
 ## Uso no campo
 - **Menu inicial:** ao abrir o app aparecem **Iniciar coleta** (pergunta a equipe, que fica automática nas parcelas) e **Enviar dados** (gera um Excel por fazenda e abre o envio por WhatsApp, e-mail ou Drive).
 - **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6, IFQ12 ou Auditoria).

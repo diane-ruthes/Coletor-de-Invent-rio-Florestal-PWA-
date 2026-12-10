@@ -40,7 +40,8 @@ const NOVO = () => ({
   parcelas: [], covas: {}
 });
 let S = NOVO();
-let CAD = null;              // { hash, data, projetos:{id:{nome,local}}, talhoes:[...] }
+let CAD = null;
+let PROG = null;             // programação publicada pela administração (programacao.json)              // { hash, data, projetos:{id:{nome,local}}, talhoes:[...] }
 let LS = { codigos: CODIGOS_PADRAO, equipes: [], hCod: '', hEq: '', dCod: '', dEq: '' };
 let db = null;
 function abrirDB() {
@@ -66,6 +67,7 @@ async function carregar() {
     if (!TIPOS.includes(S.params.tipo)) S.params.tipo = 'IPC';
   }
   CAD = await dbGet('cadastro');
+  PROG = await dbGet('prog');
   const l = await dbGet('listas'); if (l) LS = Object.assign(LS, l);
   if (!LS.codigos || !LS.codigos.length) LS.codigos = CODIGOS_PADRAO;
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
@@ -143,6 +145,10 @@ async function sincronizar(avisar) {
       if (LS.hCod !== h) { const cs = parseCodigos(t); if (cs.length) { LS.codigos = cs; LS.hCod = h; LS.dCod = agora(); msgs.push(`códigos (${cs.length})`); } }
     } catch (e) {}
     dbPut('listas', LS);
+    try {
+      const t = await buscarTxt('programacao.json'), h = hashTxt(t);
+      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
+    } catch (e) {}
   } finally { sincronizando = false; }
   if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p) render(); }
   else if (avisar) toast(navigator.onLine ? 'Cadastro já está atualizado' : 'Sem internet: usando o cadastro salvo');
@@ -200,7 +206,10 @@ function render() {
   if (rota.p) return vParcela(rota.p, rota.aba || 'dados');
   if (rota.t) return vTalhao(rota.t);
   if (rota.f) return vFazenda(rota.f);
-  if (rota.coleta !== undefined) return vInicio();
+  if (rota.pf) return vProgFazenda(rota.pf);
+  if (rota.mes) return vProgMes(rota.mes);
+  if (rota.livre !== undefined) return vInicio();
+  if (rota.coleta !== undefined) return vColeta();
   if (rota.equipe !== undefined) return vEquipe();
   if (rota.enviar !== undefined) return vEnviar();
   vHome();
@@ -277,11 +286,98 @@ function vEnviar() {
   };
 }
 
-// ---------- coleta: escolher fazenda ----------
+// ---------- programação (enviada pela administração) ----------
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const nomeMes = m => { const [a, mm] = String(m).split('-'); return `${MESES[+mm - 1] || m}/${a}`; };
+const dBr = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '–';
+const parcelaLocal = it => S.parcelas.find(p => p.chave === it.c && +p.nm === +it.n && p.tipo === it.t);
+const statusIt = it => { const p = parcelaLocal(it); return p ? p.status : ''; };
+function vColeta() {
+  if (!S.params.equipe) return location.replace('#equipe');
+  topo('Programação', `Equipe ${S.params.equipe}`, true);
+  const itens = PROG ? PROG.itens : [];
+  const meses = {};
+  itens.forEach(it => { (meses[it.m] = meses[it.m] || []).push(it); });
+  const ks = Object.keys(meses).sort();
+  app.innerHTML = `${ks.length ? ks.map(m => {
+      const l = meses[m], f = l.filter(it => statusIt(it) === 'F').length, fz = new Set(l.map(it => it.p)).size, tps = [...new Set(l.map(it => it.t))].join(', ');
+      return `<button class="home ${ks.length === 1 ? 'pri' : ''}" data-m="${esc(m)}" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>${esc(nomeMes(m))}</b><small>${esc(tps)} · ${fz} fazendas · ${l.length} parcelas · ${f} feitas neste celular</small></span></button>`;
+    }).join('') : `<div class="card empty"><h2>Nenhuma programação recebida</h2><p class="mut">Quando a administração publicar a programação, ela aparece aqui (abra o app com internet).</p><button class="btn pri w" id="sync">Verificar agora</button></div>`}
+    <button class="btn w" id="livre">Outra área (sem programação)</button>
+    ${PROG && PROG.atualizado ? `<p class="mut">Programação publicada em ${esc(PROG.atualizado.slice(0, 10).split('-').reverse().join('/') + ' ' + PROG.atualizado.slice(11))}.</p>` : ''}`;
+  app.onclick = e => { const b = e.target.closest('[data-m]'); if (b) ir('#mes=' + b.dataset.m); };
+  $('#livre').onclick = () => ir('#livre');
+  const sy = $('#sync'); if (sy) sy.onclick = () => sincronizar(true);
+}
+function vProgMes(m) {
+  const l = (PROG ? PROG.itens : []).filter(it => it.m === m);
+  topo(nomeMes(m), `Programação · Equipe ${S.params.equipe}`, true);
+  const fz = {};
+  l.forEach(it => { (fz[it.p] = fz[it.p] || []).push(it); });
+  const hj = hoje();
+  app.innerHTML = `<label class="f" style="margin-bottom:12px">Fazenda<input id="busca" type="search" placeholder="Nome ou código" autocomplete="off"></label><div class="card" style="padding:0"><ul class="list" id="lf"></ul></div>`;
+  const desenhar = q => {
+    const nq = norm(q);
+    $('#lf').innerHTML = Object.entries(fz).sort((a, b) => a[1][0].f.localeCompare(b[1][0].f)).filter(([id, its]) => !nq || norm(its[0].f).includes(nq) || id.includes(nq)).map(([id, its]) => {
+      const f = its.filter(it => statusIt(it) === 'F').length, a = its.filter(it => statusIt(it) === 'A').length;
+      const tal = new Set(its.map(it => it.c)).size, dx = its.map(it => it.dx).filter(Boolean).sort()[0];
+      const atras = dx && dx < hj && f < its.length;
+      return `<li class="it" data-p="${esc(id)}"><div class="t"><b>${esc(its[0].f)}</b><span class="mut">${esc(id)} · ${tal} talhões · ${its.length} parcelas${dx ? ` · até ${dBr(dx)}` : ''}</span>${atras ? '<span class="alert" style="display:inline-block;margin-top:4px;padding:2px 8px">Prazo vencido</span>' : ''}</div><span class="pill ${f === its.length ? 'F' : f || a ? 'A' : ''}">${f}/${its.length}</span></li>`;
+    }).join('') || '<li class="it mut">Nada encontrado.</li>';
+  };
+  desenhar('');
+  $('#busca').oninput = e => desenhar(e.target.value);
+  app.onclick = e => { const li = e.target.closest('[data-p]'); if (li) ir('#pf=' + m + '~' + li.dataset.p); };
+}
+function criarParcela(o) {
+  const t = talhaoCad(o.chave) || {};
+  const p = { id: uid(), projId: o.projId, chave: o.chave, tal: { projNome: nomeProj(o.projId) || o.projNome, talhao: t.talhao || o.chave.split('-').slice(-1)[0], ciclo: t.ciclo, rot: t.rot, matgen: t.matgen, especie: t.especie, plantio: t.plantio, area: t.area, espac: t.espac },
+    nm: o.nm, tipo: o.tipo || S.params.tipo, forma: 'C', areaM2: S.params.areaPadrao, larg: null, comp: null, decLar: S.params.decLar, equipe: S.params.equipe, dtIni: agora(), status: 'P',
+    latAlvo: o.latAlvo ?? null, lonAlvo: o.lonAlvo ?? null, prog: o.prog || null };
+  S.parcelas.push(p); salvar(); return p;
+}
+function vProgFazenda(chaveRota) {
+  const [m, pid] = chaveRota.split('~');
+  const l = (PROG ? PROG.itens : []).filter(it => it.m === m && it.p === pid).sort((a, b) => a.c.localeCompare(b.c) || a.n - b.n);
+  if (!l.length) return ir('#coleta');
+  topo(l[0].f, `${nomeMes(m)} · ${l.length} parcelas`, true);
+  const tal = {};
+  l.forEach(it => { (tal[it.c] = tal[it.c] || []).push(it); });
+  const hj = hoje();
+  app.innerHTML = `<div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
+    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Branco = pendente · laranja = em coleta · verde = concluída.</p>
+    ${Object.entries(tal).map(([c, its]) => {
+      const t = talhaoCad(c) || {}, it0 = its[0], venc = it0.dx && it0.dx < hj;
+      return `<div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1"><h2 style="margin:0">Talhão ${esc(t.talhao || c)} <span class="mut">· ${esc(it0.t)}</span></h2>
+        <span class="mut">${esc(c)} · ${fmt(t.area, 2)} ha · ${esc(t.matgen || '')}</span><br><span class="mut ${venc ? '' : ''}">Medir entre ${dBr(it0.di)} e ${dBr(it0.dx)} (ideal ${dBr(it0.dm)})</span>${venc ? '<div class="alert">Prazo vencido</div>' : ''}</div></div>
+        <div class="codes" style="margin-top:10px">${its.map(it => { const st = statusIt(it); return `<button class="chip pp ${st}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`; }).join('')}</div></div>`;
+    }).join('')}`;
+  const abrir = it => {
+    let p = parcelaLocal(it);
+    if (!p) {
+      if (S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n)) return toast('Já existe essa parcela com outro tipo neste celular.');
+      p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx } });
+      toast(`Parcela ${it.n} criada · equipe ${S.params.equipe}`);
+      return ir('#p=' + p.id + '&aba=nav');
+    }
+    ir('#p=' + p.id + (p.status === 'P' ? '&aba=nav' : '&aba=covas'));
+  };
+  app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrir(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
+  mapa = criarMapa($('#map'));
+  const pts = [];
+  l.forEach(it => {
+    if (it.la == null) return; pts.push([it.la, it.lo]);
+    L.circleMarker([it.la, it.lo], { radius: 10, color: '#123d2a', weight: 2, fillColor: corStatus(statusIt(it)), fillOpacity: 1 }).addTo(mapa)
+      .bindTooltip(String(it.n), { permanent: true, direction: 'center', className: 'lbl' }).on('click', () => abrir(it));
+  });
+  if (pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+}
+
+// ---------- coleta livre: escolher fazenda ----------
 const progresso = ps => ({ n: ps.length, f: ps.filter(p => p.status === 'F').length });
 function vInicio() {
   if (!S.params.equipe) return location.replace('#equipe');
-  topo('Escolher fazenda', `Equipe ${S.params.equipe}${CAD ? ` · cadastro de ${CAD.data.slice(8, 10)}/${CAD.data.slice(5, 7)}` : ''}`, true);
+  topo('Outra área (sem programação)', `Equipe ${S.params.equipe}${CAD ? ` · cadastro de ${CAD.data.slice(8, 10)}/${CAD.data.slice(5, 7)}` : ''}`, true);
   const emColeta = {};
   S.parcelas.forEach(p => { (emColeta[p.projId] = emColeta[p.projId] || []).push(p); });
   const blocoColeta = Object.keys(emColeta).length ? `<div class="card" style="padding:0"><h2 style="padding:12px 14px 0">Fazendas em coleta</h2><ul class="list">${Object.entries(emColeta).map(([id, ps]) => {
@@ -424,8 +520,8 @@ function vTalhao(chave) {
   mapa = criarMapa($('#map'));
   const pts = [];
   ps.forEach(p => {
-    if (p.lat == null) return; pts.push([p.lat, p.lon]);
-    L.circleMarker([p.lat, p.lon], { radius: 11, color: '#123d2a', weight: 3, fillColor: corStatus(p.status), fillOpacity: 1 }).addTo(mapa)
+    const la = p.lat ?? p.latAlvo, lo = p.lon ?? p.lonAlvo; if (la == null) return; pts.push([la, lo]);
+    L.circleMarker([la, lo], { radius: 11, color: '#123d2a', weight: 3, fillColor: corStatus(p.status), fillOpacity: 1 }).addTo(mapa)
       .bindTooltip(String(p.nm), { permanent: true, direction: 'center', className: 'lbl' }).on('click', () => ir('#p=' + p.id));
   });
   if (pts.length) mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 17 });
@@ -458,7 +554,7 @@ function aDados(p) {
       <label class="f">Dec. largura<input id="decLar" inputmode="decimal" value="${esc(p.decLar ?? '')}" placeholder="0"></label></div>
       <div class="grid2" id="dim" style="margin-top:10px"></div><p class="mut" id="area"></p></div>
     <div class="card"><h2>Coordenada</h2>
-      <p class="mut" style="margin-top:0">Coletada: <b id="gpsTxt">${p.lat != null ? `${fmt(p.lat, 6)}, ${fmt(p.lon, 6)} · alt. ${fmt(p.alt, 0)} m (±${fmt(p.prec, 0)} m)` : '—'}</b></p>
+      <p class="mut" style="margin-top:0">${p.latAlvo != null ? `Programada: ${fmt(p.latAlvo, 6)}, ${fmt(p.lonAlvo, 6)}${p.prog ? ` · medir até ${dBr(p.prog.dx)}` : ''}<br>` : ''}Coletada: <b id="gpsTxt">${p.lat != null ? `${fmt(p.lat, 6)}, ${fmt(p.lon, 6)} · alt. ${fmt(p.alt, 0)} m (±${fmt(p.prec, 0)} m)` : '—'}</b></p>
       <button class="btn g w" id="gps">Gravar posição GPS aqui</button></div>
     <button class="btn pri w" id="ir">Ir para coleta de covas</button>`;
   const txtArea = () => { const a = areaParcela(p); $('#area').textContent = p.forma === 'R' ? `Área: ${fmt(a, 1)} m²` : `Raio: ${fmt(Math.sqrt(a / Math.PI), 2)} m`; };
@@ -525,16 +621,16 @@ function atualizarSeta() {
   $('#rumo').textContent = `Rumo ${fmt(rumo, 0)}° ${card8(rumo)}${heading != null ? ' · seta segue a bússola' : ' · seta em relação ao Norte'}${d < 10 ? ' — você chegou!' : ''}`;
 }
 function aNav(p) {
-  navAlvo = p.lat != null ? [p.lat, p.lon] : null; navPos = null; heading = null;
+  navAlvo = p.latAlvo != null ? [p.latAlvo, p.lonAlvo] : p.lat != null ? [p.lat, p.lon] : null; navPos = null; heading = null;
   app.innerHTML = `<div class="card">${navAlvo ? `<div class="nav-big"><div class="arrow"><svg id="seta" viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z" fill="#ff6b00" stroke="#fff" stroke-width="1.2"/></svg></div>
       <div><div class="dist" id="dist">…</div><div class="mut" id="rumo">Aguardando GPS</div><div class="mut" id="prec"></div></div></div>`
-      : '<p style="margin:0">Parcela ainda sem coordenada. Ao chegar no centro, toque em <b>Gravar posição</b>.</p><p class="mut" id="prec"></p>'}</div>
+      : '<p style="margin:0">Parcela sem ponto programado. Ao chegar no centro, toque em <b>Gravar posição</b>.</p><p class="mut" id="prec"></p>'}</div>
     <div id="map" class="map"></div>
     <div class="grid2" style="margin-top:10px"><button class="btn g" id="gps">Gravar posição</button>
       ${navAlvo ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${navAlvo[0]},${navAlvo[1]}">Rota no Google Maps</a>` : '<span></span>'}</div>`;
   mapa = criarMapa($('#map'));
-  S.parcelas.filter(q => q.chave === p.chave && q.lat != null).forEach(q => {
-    L.circleMarker([q.lat, q.lon], { radius: q.id === p.id ? 14 : 9, color: q.id === p.id ? '#ff6b00' : '#123d2a', weight: 3, fillColor: corStatus(q.status), fillOpacity: 1 }).addTo(mapa).bindTooltip(String(q.nm), { permanent: true, direction: 'center', className: 'lbl' });
+  S.parcelas.filter(q => q.chave === p.chave && (q.lat ?? q.latAlvo) != null).forEach(q => {
+    L.circleMarker([q.lat ?? q.latAlvo, q.lon ?? q.lonAlvo], { radius: q.id === p.id ? 14 : 9, color: q.id === p.id ? '#ff6b00' : '#123d2a', weight: 3, fillColor: corStatus(q.status), fillOpacity: 1 }).addTo(mapa).bindTooltip(String(q.nm), { permanent: true, direction: 'center', className: 'lbl' });
   });
   if (navAlvo) { mapa.setView(navAlvo, 17); L.circle(navAlvo, { radius: Math.sqrt(areaParcela(p) / Math.PI), color: '#ff6b00', weight: 2, fill: false, dashArray: '6 6' }).addTo(mapa); }
   let eu = null, circ = null, linha = null, primeira = true;

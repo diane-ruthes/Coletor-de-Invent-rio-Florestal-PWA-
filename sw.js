@@ -1,5 +1,5 @@
 // Service worker: app funciona 100% offline e guarda os blocos de mapa já vistos.
-const VERSAO = 'inv-v6';
+const VERSAO = 'inv-v7';
 const SHELL = [
   './', './index.html', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
@@ -43,7 +43,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // cadastro, equipes e códigos: sempre tenta a versão mais nova do repositório; sem internet usa a última baixada
-  if (url.origin === location.origin && /\.txt$/i.test(url.pathname)) {
+  if (url.origin === location.origin && /(\.txt|programacao\.json)$/i.test(url.pathname)) {
     const chave = url.origin + url.pathname;
     e.respondWith(fetch(e.request, { cache: 'no-store' }).then(r => {
       if (r.ok) { const copia = r.clone(); caches.open(VERSAO + '-dados').then(c => c.put(chave, copia)); }

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Administração da programação</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+/* VOICE: painel de escritório, sóbrio e direto.
+   IDEA: a mesa de programação — cronograma do mês virando parcelas no mapa das equipes.
+   PICTURE: mapa das parcelas programadas ao lado da lista mês → fazenda → talhão.
+   COLOUR/TYPE: verde-floresta #123d2a, branco, laranja #ff6b00 só para a ação de publicar; fonte do sistema.
+   LAYOUT: barra superior; coluna esquerda com etapas (subir, revisar, publicar); direita com mapa e lista. */
+:root{--bg:#f4f6f1;--card:#fff;--ink:#0f1a14;--mut:#55635a;--line:#d7ddd3;--g:#123d2a;--g2:#1f6b45;--lg:#e3efe5;--acc:#ff6b00;--warn:#b42318;--warnbg:#fde8e6;--ok:#1f7a3f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+header{background:var(--g);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:16px}
+header h1{margin:0;font-size:20px;flex:1}
+header small{opacity:.85}
+.wrap{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;padding:18px 24px;max-width:1500px;margin:0 auto}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr);padding:12px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.n{width:26px;height:26px;border-radius:50%;background:var(--g);color:#fff;display:inline-grid;place-items:center;font-size:14px;flex:none}
+.mut{color:var(--mut);font-size:13px}
+.btn{min-height:42px;padding:0 16px;border-radius:10px;border:2px solid var(--g);background:#fff;color:var(--g);font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.g{background:var(--g);color:#fff}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.w{width:100%}.btn.sm{min-height:32px;padding:0 10px;font-size:13px}.btn.dan{border-color:var(--warn);color:var(--warn)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+label.f{display:block;font-size:13px;color:var(--mut);font-weight:600;margin-bottom:10px}
+label.f input,label.f select{display:block;width:100%;margin-top:4px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.drop{border:2px dashed var(--g2);border-radius:12px;padding:22px;text-align:center;cursor:pointer;background:var(--lg)}
+.drop.on{background:#d3e8d7}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mut)}
+#map{height:420px;border-radius:12px;border:1px solid var(--line);overflow:hidden;margin-bottom:14px;background:#dfe6dc}
+details.mes{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+details.mes>summary{padding:14px 16px;cursor:pointer;display:flex;gap:12px;align-items:center;font-weight:700;font-size:17px;list-style:none}
+details.mes>summary::-webkit-details-marker{display:none}
+details.mes>summary .mut{font-weight:400}
+details.faz{border-top:1px solid var(--line)}
+details.faz>summary{padding:10px 16px 10px 28px;cursor:pointer;display:flex;gap:10px;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+td.r,th.r{text-align:right}
+.tbl{overflow-x:auto;padding:0 16px 12px 28px}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--lg);color:var(--g)}
+.tag.novo{background:#fff1e6;color:#c24f00}
+.msg{padding:10px 12px;border-radius:8px;font-size:14px;margin-top:10px}
+.msg.ok{background:#e6f4ea;color:var(--ok)}.msg.err{background:var(--warnbg);color:var(--warn)}
+.leaflet-tooltip.lbl{background:none;border:0;box-shadow:none;padding:0;font-weight:800;font-size:11px;color:#123d2a}.leaflet-tooltip.lbl::before{display:none}
+code{background:var(--lg);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<header><h1>Programação de parcelas <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span></header>
+<div class="wrap">
+<aside>
+  <div class="card"><h2><span class="n">1</span>Subir cronograma (.xlsx)</h2>
+    <div class="drop" id="drop"><b>Arraste o arquivo aqui</b><br><span class="mut">ou clique para escolher · ex.: CRONOGRAMA_IFQ_IFC_JANEIRO.xlsx</span></div>
+    <input type="file" id="arq" accept=".xlsx,.xls" multiple hidden>
+    <label class="f" style="margin-top:12px">Fuso UTM das coordenadas (POINT_X / POINT_Y)
+      <select id="fuso"><option value="22">22 Sul (SIRGAS 2000)</option><option value="21">21 Sul (SIRGAS 2000)</option><option value="23">23 Sul (SIRGAS 2000)</option></select></label>
+    <div id="lido"></div>
+  </div>
+  <div class="card" id="cRev" hidden><h2><span class="n">2</span>Revisar e adicionar</h2>
+    <div id="rev"></div>
+    <button class="btn g w" id="add" style="margin-top:10px">Adicionar à programação</button>
+  </div>
+  <div class="card"><h2><span class="n">3</span>Publicar para as equipes</h2>
+    <p class="mut" style="margin-top:0">Publica o arquivo <code>programacao.json</code> no repositório. Os celulares recebem a programação na próxima vez que abrirem o app com internet.</p>
+    <label class="f">Repositório<input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"></label>
+    <label class="f">Token do GitHub<input id="token" type="password" placeholder="github_pat_…" autocomplete="off"></label>
+    <label class="mut" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px"><input type="checkbox" id="lembrar" checked> Lembrar o token neste computador</label>
+    <button class="btn pri w" id="pub" disabled>Publicar programação</button>
+    <button class="btn w" id="baixar" style="margin-top:8px">Baixar programacao.json</button>
+    <div id="pubMsg"></div>
+    <details style="margin-top:12px"><summary class="mut" style="cursor:pointer">Como criar o token (uma vez só)</summary>
+      <ol class="mut" style="padding-left:18px">
+        <li>No GitHub, abra Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li>
+        <li>Em <b>Repository access</b>, escolha <i>Only select repositories</i> e marque o repositório do coletor.</li>
+        <li>Em <b>Permissions → Repository permissions → Contents</b>, escolha <i>Read and write</i>.</li>
+        <li>Gere, copie e cole aqui. Sem token, use "Baixar programacao.json" e suba o arquivo no repositório pelo site do GitHub.</li>
+      </ol></details>
+  </div>
+</aside>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div id="map"></div>
+  <div id="lista"><p class="mut">Carregando a programação publicada…</p></div>
+</main>
+</div>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const p2 = n => String(n).padStart(2, '0');
+const agora = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const nomeMes = m => { const [a, mm] = m.split('-'); return `${MESES[+mm - 1]}/${a}`; };
+const dBr = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '–';
+const CORES = ['#ff6b00', '#1a73e8', '#8e24aa', '#00897b', '#c62828', '#6d4c41'];
+
+let PUB = { atualizado: '', itens: [] };   // programação como está publicada
+let TRAB = { itens: [] };                   // cópia de trabalho (o que será publicado)
+let NOVOS = [];                              // itens lidos do Excel, ainda não adicionados
+let alterado = false;
+
+// ---------- UTM (SIRGAS 2000 / GRS80) → latitude/longitude ----------
+function utm2ll(E, N, zona, sul = true) {
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), k0 = 0.9996, ep2 = e2 / (1 - e2);
+  const x = E - 500000, y = sul ? N - 10000000 : N, M = y / k0;
+  const mu = M / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256)), e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const C1 = ep2 * Math.cos(p1) ** 2, T1 = Math.tan(p1) ** 2, N1 = a / Math.sqrt(1 - e2 * Math.sin(p1) ** 2), R1 = a * (1 - e2) / (1 - e2 * Math.sin(p1) ** 2) ** 1.5, D = x / (N1 * k0);
+  const lat = p1 - (N1 * Math.tan(p1) / R1) * (D ** 2 / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * ep2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2 - 252 * ep2 - 3 * C1 ** 2) * D ** 6 / 720);
+  const lon = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * ep2 + 24 * T1 ** 2) * D ** 5 / 120) / Math.cos(p1);
+  return [+(lat * 180 / Math.PI).toFixed(7), +((zona * 6 - 183) + lon * 180 / Math.PI).toFixed(7)];
+}
+
+// ---------- leitura do cronograma ----------
+const dataIso = v => {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${p2(d.m)}-${p2(d.d)}` : ''; }
+  const s = String(v).trim(), br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return br ? `${br[3]}-${p2(br[2])}-${p2(br[1])}` : s.slice(0, 10);
+};
+const tipoDe = nome => { const n = norm(nome); return n.includes('ifq12') ? 'IFQ12' : n.includes('ifq6') ? 'IFQ6' : n.includes('ifc') ? 'IFC' : n.includes('ipc') ? 'IPC' : n.includes('auditoria') ? 'Auditoria' : ''; };
+const mesNum = s => { const i = MESES.findIndex(m => norm(m) === norm(s)); return i < 0 ? null : i + 1; };
+function lerPlanilha(wb, nomeArq) {
+  const zona = +$('#fuso').value, resumo = {}, saida = [], avisos = [];
+  const abas = wb.SheetNames.map(n => ({ n, l: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) })).filter(a => a.l.length > 1);
+  const col = (cab, ...nomes) => { const c = cab.map(norm); for (const n of nomes) { const i = c.indexOf(n); if (i >= 0) return i; } return -1; };
+  // abas de talhões (com o mês de medição)
+  for (const a of abas) {
+    const cab = a.l[0], iC = col(cab, 'chave'), iM = col(cab, 'mes');
+    if (iC < 0 || iM < 0 || col(cab, 'pointx') >= 0) continue;
+    const iDm = col(cab, 'datamedicao'), iB = col(cab, 'bloco'), tp = tipoDe(a.n) || tipoDe(nomeArq);
+    for (const r of a.l.slice(1)) if (r[iC]) resumo[tp + '|' + String(r[iC]).trim()] = { mes: r[iM], dm: dataIso(r[iDm]), bloco: iB >= 0 ? r[iB] : '' };
+  }
+  // abas de parcelas (coordenadas)
+  for (const a of abas) {
+    const cab = a.l[0], iX = col(cab, 'pointx', 'x', 'coordx', 'este'), iY = col(cab, 'pointy', 'y', 'coordy', 'norte'), iLa = col(cab, 'latitude', 'lat'), iLo = col(cab, 'longitude', 'lon', 'long');
+    const iN = col(cab, 'nmparcela', 'parcela', 'numparcela'), iC = col(cab, 'chave'), iP = col(cab, 'idprojeto', 'cdfazenda'), iF = col(cab, 'projeto', 'fazenda');
+    if (iN < 0 || iC < 0 || ((iX < 0 || iY < 0) && (iLa < 0 || iLo < 0))) continue;
+    const iDi = col(cab, 'datamínima', 'dataminima'), iDm = col(cab, 'datamedicao'), iDx = col(cab, 'datamaxima');
+    const tp = tipoDe(a.n) || tipoDe(nomeArq);
+    if (!tp) avisos.push(`Aba "${a.n}": não identifiquei o tipo (IPC/IFC/IFQ6/IFQ12/Auditoria) pelo nome; usei IPC.`);
+    for (const r of a.l.slice(1)) {
+      if (!r[iC] || r[iN] == null) continue;
+      const c = String(r[iC]).trim(), t = tp || 'IPC', res = resumo[t + '|' + c] || {};
+      const dm = dataIso(r[iDm]) || res.dm || '';
+      let mm = mesNum(res.mes) || (dm ? +dm.slice(5, 7) : null);
+      if (!mm) { avisos.push(`Talhão ${c}: sem mês nem data de medição; ignorado.`); continue; }
+      let ano = dm ? +dm.slice(0, 4) : new Date().getFullYear();
+      if (dm && +dm.slice(5, 7) === 12 && mm === 1) ano++;           // medição em dezembro para o cronograma de janeiro
+      if (dm && +dm.slice(5, 7) === 1 && mm === 12) ano--;
+      let la = null, lo = null;
+      if (iX >= 0 && r[iX] != null && r[iY] != null) [la, lo] = utm2ll(+r[iX], +r[iY], zona);
+      else if (iLa >= 0) { la = +r[iLa]; lo = +r[iLo]; }
+      if (la != null && (la < -34 || la > 6 || lo < -75 || lo > -30)) { avisos.push(`Parcela ${c} P${r[iN]}: coordenada fora do Brasil. Confira o fuso.`); }
+      const pid = String(r[iP] ?? c.slice(0, 4)).trim();
+      saida.push({ m: `${ano}-${p2(mm)}`, t, p: pid, f: String(r[iF] ?? pid).trim(), c, n: +r[iN], la, lo, di: dataIso(r[iDi]), dm, dx: dataIso(r[iDx]), b: res.bloco || '' });
+    }
+  }
+  if (!saida.length) avisos.push('Nenhuma aba de parcelas encontrada (precisa das colunas Chave, NM_PARCELA, POINT_X e POINT_Y).');
+  return { itens: saida, avisos };
+}
+async function lerArquivos(files) {
+  NOVOS = []; const avisos = [], nomes = [];
+  for (const f of files) {
+    try { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }); const r = lerPlanilha(wb, f.name); NOVOS.push(...r.itens); avisos.push(...r.avisos); nomes.push(f.name); }
+    catch (e) { avisos.push(`${f.name}: ${e.message}`); }
+  }
+  $('#lido').innerHTML = `<p class="mut">${esc(nomes.join(', '))}: <b>${NOVOS.length}</b> parcelas lidas.</p>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 8).map(esc).join('<br>')}${avisos.length > 8 ? `<br>… e mais ${avisos.length - 8}` : ''}</div>` : '');
+  revisar();
+}
+function grupos(itens) { const g = {}; itens.forEach(it => { const k = it.m + '|' + it.t; (g[k] = g[k] || []).push(it); }); return g; }
+function revisar() {
+  const g = grupos(NOVOS);
+  $('#cRev').hidden = !NOVOS.length;
+  $('#rev').innerHTML = Object.entries(g).map(([k, l]) => {
+    const [m, t] = k.split('|'), ex = TRAB.itens.filter(it => it.m === m && it.t === t).length;
+    return `<p style="margin:0 0 8px"><b>${esc(nomeMes(m))} · ${esc(t)}</b>: ${l.length} parcelas, ${new Set(l.map(i => i.p)).size} fazendas, ${new Set(l.map(i => i.c)).size} talhões
+      ${ex ? `<br><span class="mut">Substitui as ${ex} parcelas de ${esc(nomeMes(m))} · ${esc(t)} que já estão na programação.</span>` : '<br><span class="tag novo">novo</span>'}</p>`;
+  }).join('');
+  desenhar();
+}
+$('#add').onclick = () => {
+  const g = grupos(NOVOS), ks = Object.keys(g);
+  TRAB.itens = TRAB.itens.filter(it => !ks.includes(it.m + '|' + it.t)).concat(NOVOS);
+  NOVOS = []; alterado = true; $('#cRev').hidden = true; $('#lido').innerHTML = '<div class="msg ok">Adicionado. Confira a lista e clique em <b>Publicar programação</b>.</div>';
+  desenhar();
+};
+
+// ---------- lista e mapa ----------
+let mapa = null, camada = null;
+function desenhar() {
+  const todos = TRAB.itens.concat(NOVOS.map(i => Object.assign({ novo: 1 }, i)));
+  const meses = [...new Set(todos.map(i => i.m))].sort();
+  $('#kpis').innerHTML = [['Meses', meses.length], ['Fazendas', new Set(todos.map(i => i.p)).size], ['Talhões', new Set(todos.map(i => i.c)).size], ['Parcelas', todos.length]].map(([n, v]) => `<div class="kpi"><b>${v}</b><span>${n}${NOVOS.length && n === 'Parcelas' ? ` (${NOVOS.length} em revisão)` : ''}</span></div>`).join('');
+  $('#pub').disabled = !alterado;
+  $('#lista').innerHTML = meses.length ? meses.map((m, mi) => {
+    const lm = todos.filter(i => i.m === m), fz = {};
+    lm.forEach(i => { (fz[i.p] = fz[i.p] || []).push(i); });
+    const emRev = lm.some(i => i.novo), tipos = [...new Set(lm.map(i => i.t))].join(', ');
+    return `<details class="mes" ${meses.length === 1 || emRev ? 'open' : ''}><summary><span style="width:14px;height:14px;border-radius:50%;background:${CORES[mi % CORES.length]};flex:none"></span>${esc(nomeMes(m))} <span class="mut">· ${esc(tipos)} · ${Object.keys(fz).length} fazendas · ${lm.length} parcelas</span>${emRev ? '<span class="tag novo">em revisão</span>' : ''}
+      <span style="flex:1"></span>${emRev ? '' : `<button class="btn sm dan" data-rm="${esc(m)}">Remover mês</button>`}</summary>
+      ${Object.entries(fz).sort((a, b) => a[1][0].f.localeCompare(b[1][0].f)).map(([pid, lf]) => {
+        const tl = {}; lf.forEach(i => { (tl[i.c + '|' + i.t] = tl[i.c + '|' + i.t] || []).push(i); });
+        return `<details class="faz"><summary><b>${esc(lf[0].f)}</b><span class="mut">${esc(pid)} · ${Object.keys(tl).length} talhões · ${lf.length} parcelas</span><span style="flex:1"></span><button class="btn sm" data-zoom="${esc(m + '|' + pid)}">Ver no mapa</button></summary>
+          <div class="tbl"><table><thead><tr><th>Talhão</th><th>Tipo</th><th class="r">Parcelas</th><th>Números</th><th>Data mínima</th><th>Data medição</th><th>Data máxima</th></tr></thead><tbody>
+          ${Object.entries(tl).sort().map(([k, l]) => `<tr><td>${esc(l[0].c)}</td><td>${esc(l[0].t)}</td><td class="r">${l.length}</td><td>${esc(l.map(i => i.n).sort((a, b) => a - b).join(', '))}</td><td>${dBr(l[0].di)}</td><td>${dBr(l[0].dm)}</td><td>${dBr(l[0].dx)}</td></tr>`).join('')}
+          </tbody></table></div></details>`;
+      }).join('')}</details>`;
+  }).join('') : '<div class="card"><p style="margin:0">Nenhuma programação ainda. Suba o cronograma do mês no passo 1.</p></div>';
+  // mapa
+  if (!mapa) {
+    mapa = L.map('map').setView([-20.5, -53.3], 8);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(mapa);
+  }
+  if (camada) camada.remove();
+  camada = L.layerGroup().addTo(mapa);
+  const pts = [];
+  todos.forEach(i => {
+    if (i.la == null) return; pts.push([i.la, i.lo]);
+    L.circleMarker([i.la, i.lo], { radius: 5, color: '#fff', weight: 1, fillColor: CORES[meses.indexOf(i.m) % CORES.length], fillOpacity: .95 })
+      .bindTooltip(`${esc(i.f)}<br>${esc(i.c)} · parcela ${esc(i.n)} · ${esc(i.t)}<br>${esc(nomeMes(i.m))}`).addTo(camada);
+  });
+  if (pts.length) mapa.fitBounds(pts, { padding: [20, 20] });
+}
+$('#lista').addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm]'), zm = e.target.closest('[data-zoom]');
+  if (rm) { e.preventDefault(); const m = rm.dataset.rm; const n = TRAB.itens.filter(i => i.m === m).length; if (confirmarTexto(`Remover ${nomeMes(m)} (${n} parcelas) da programação?`)) { TRAB.itens = TRAB.itens.filter(i => i.m !== m); alterado = true; desenhar(); } }
+  if (zm) { e.preventDefault(); const [m, pid] = zm.dataset.zoom.split('|'); const pts = TRAB.itens.concat(NOVOS).filter(i => i.m === m && i.p === pid && i.la != null).map(i => [i.la, i.lo]); if (pts.length) { mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); $('#map').scrollIntoView({ behavior: 'smooth' }); } }
+});
+// confirmação simples dentro da página
+function confirmarTexto(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
+
+// ---------- publicar ----------
+const json = () => JSON.stringify({ atualizado: agora(), itens: TRAB.itens.map(({ novo, ...i }) => i) });
+const b64 = s => btoa(unescape(encodeURIComponent(s)));
+function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
+$('#pub').onclick = async () => {
+  const repo = $('#repo').value.trim(), tok = $('#token').value.trim();
+  if (!tok) return msg('Informe o token do GitHub (ou use "Baixar programacao.json").');
+  try { if ($('#lembrar').checked) { localStorage.setItem('adm_tok', tok); localStorage.setItem('adm_repo', repo); } else localStorage.removeItem('adm_tok'); } catch (e) {}
+  $('#pub').disabled = true; msg('Publicando…', true);
+  try {
+    const url = `https://api.github.com/repos/${repo}/contents/programacao.json`, h = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' };
+    let sha; const g = await fetch(url + '?ref=main', { headers: h, cache: 'no-store' });
+    if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error('GitHub respondeu ' + g.status + (g.status === 401 ? ' (token inválido ou expirado)' : ''));
+    const corpo = json();
+    const r = await fetch(url, { method: 'PUT', headers: h, body: JSON.stringify({ message: `Programação atualizada (${new Set(TRAB.itens.map(i => i.m)).size} meses, ${TRAB.itens.length} parcelas)`, content: b64(corpo), sha, branch: 'main' }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(`GitHub respondeu ${r.status}: ${e.message || ''}${r.status === 403 || r.status === 404 ? ' (o token precisa de Contents: Read and write neste repositório)' : ''}`); }
+    PUB = JSON.parse(corpo); alterado = false; infoPub(); desenhar();
+    msg('Publicado ✓ Em 1–2 minutos o GitHub atualiza o site; os celulares recebem ao abrir o app com internet.', true);
+  } catch (e) { msg(esc(e.message)); $('#pub').disabled = false; }
+};
+$('#baixar').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json()], { type: 'application/json' })); a.download = 'programacao.json';
+  document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+  msg('Arquivo baixado. No GitHub, use Add file → Upload files e envie com o mesmo nome (programacao.json).', true);
+};
+function infoPub() { $('#pubInfo').textContent = PUB.atualizado ? `Publicada em ${PUB.atualizado.split(' ')[0].split('-').reverse().join('/')} ${PUB.atualizado.split(' ')[1] || ''} · ${PUB.itens.length} parcelas` : 'Nenhuma programação publicada'; }
+
+// ---------- arquivo: arrastar / escolher ----------
+const drop = $('#drop');
+drop.onclick = () => $('#arq').click();
+$('#arq').onchange = e => { if (e.target.files.length) lerArquivos([...e.target.files]); e.target.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); };
+drop.ondragleave = () => drop.classList.remove('on');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); if (e.dataTransfer.files.length) lerArquivos([...e.dataTransfer.files]); };
+$('#fuso').onchange = () => toastFuso();
+function toastFuso() { if (NOVOS.length) $('#lido').insertAdjacentHTML('beforeend', '<div class="msg err">Fuso alterado: suba o arquivo de novo para recalcular as coordenadas.</div>'); }
+
+// ---------- início: carrega a programação publicada ----------
+try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_repo'); if (t) $('#token').value = t; if (r) $('#repo').value = r; } catch (e) {}
+fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
+  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice() }; }
+  infoPub(); desenhar();
+});
+}
+</script>
+</body>
+</html>
