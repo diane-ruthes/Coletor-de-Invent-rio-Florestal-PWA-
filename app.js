@@ -147,7 +147,7 @@ async function sincronizar(avisar) {
     dbPut('listas', LS);
     try {
       const t = await buscarTxt('programacao.json'), h = hashTxt(t);
-      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
+      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
     } catch (e) {}
   } finally { sincronizando = false; }
   if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p) render(); }
@@ -291,7 +291,11 @@ const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julh
 const nomeMes = m => { const [a, mm] = String(m).split('-'); return `${MESES[+mm - 1] || m}/${a}`; };
 const dBr = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '–';
 const parcelaLocal = it => S.parcelas.find(p => p.chave === it.c && +p.nm === +it.n && p.tipo === it.t);
-const statusIt = it => { const p = parcelaLocal(it); return p ? p.status : ''; };
+let RCACHE = null, RHASH = null;
+const recebida = it => { if (!PROG) return null; if (RHASH !== PROG.hash) { RCACHE = new Map((PROG.recebidas || []).map(r => [r.c + '|' + r.n + '|' + r.t, r])); RHASH = PROG.hash; } return RCACHE.get(it.c + '|' + it.n + '|' + it.t) || null; };
+// F = concluída neste celular · A = em coleta neste celular · R = já recebida no escritório (medida por alguma equipe)
+const statusIt = it => { const p = parcelaLocal(it); if (p && p.status !== 'P') return p.status; return recebida(it) ? 'R' : (p ? p.status : ''); };
+const feita = it => { const s = statusIt(it); return s === 'F' || s === 'R'; };
 function vColeta() {
   if (!S.params.equipe) return location.replace('#equipe');
   topo('Programação', `Equipe ${S.params.equipe}`, true);
@@ -300,8 +304,8 @@ function vColeta() {
   itens.forEach(it => { (meses[it.m] = meses[it.m] || []).push(it); });
   const ks = Object.keys(meses).sort();
   app.innerHTML = `${ks.length ? ks.map(m => {
-      const l = meses[m], f = l.filter(it => statusIt(it) === 'F').length, fz = new Set(l.map(it => it.p)).size, tps = [...new Set(l.map(it => it.t))].join(', ');
-      return `<button class="home ${ks.length === 1 ? 'pri' : ''}" data-m="${esc(m)}" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>${esc(nomeMes(m))}</b><small>${esc(tps)} · ${fz} fazendas · ${l.length} parcelas · ${f} feitas neste celular</small></span></button>`;
+      const l = meses[m], f = l.filter(feita).length, fz = new Set(l.map(it => it.p)).size, tps = [...new Set(l.map(it => it.t))].join(', ');
+      return `<button class="home ${ks.length === 1 ? 'pri' : ''}" data-m="${esc(m)}" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>${esc(nomeMes(m))}</b><small>${esc(tps)} · ${fz} fazendas · ${l.length} parcelas · ${f} medidas</small></span></button>`;
     }).join('') : `<div class="card empty"><h2>Nenhuma programação recebida</h2><p class="mut">Quando a administração publicar a programação, ela aparece aqui (abra o app com internet).</p><button class="btn pri w" id="sync">Verificar agora</button></div>`}
     <button class="btn w" id="livre">Outra área (sem programação)</button>
     ${PROG && PROG.atualizado ? `<p class="mut">Programação publicada em ${esc(PROG.atualizado.slice(0, 10).split('-').reverse().join('/') + ' ' + PROG.atualizado.slice(11))}.</p>` : ''}`;
@@ -319,7 +323,7 @@ function vProgMes(m) {
   const desenhar = q => {
     const nq = norm(q);
     $('#lf').innerHTML = Object.entries(fz).sort((a, b) => a[1][0].f.localeCompare(b[1][0].f)).filter(([id, its]) => !nq || norm(its[0].f).includes(nq) || id.includes(nq)).map(([id, its]) => {
-      const f = its.filter(it => statusIt(it) === 'F').length, a = its.filter(it => statusIt(it) === 'A').length;
+      const f = its.filter(feita).length, a = its.filter(it => statusIt(it) === 'A').length;
       const tal = new Set(its.map(it => it.c)).size, dx = its.map(it => it.dx).filter(Boolean).sort()[0];
       const atras = dx && dx < hj && f < its.length;
       return `<li class="it" data-p="${esc(id)}"><div class="t"><b>${esc(its[0].f)}</b><span class="mut">${esc(id)} · ${tal} talhões · ${its.length} parcelas${dx ? ` · até ${dBr(dx)}` : ''}</span>${atras ? '<span class="alert" style="display:inline-block;margin-top:4px;padding:2px 8px">Prazo vencido</span>' : ''}</div><span class="pill ${f === its.length ? 'F' : f || a ? 'A' : ''}">${f}/${its.length}</span></li>`;
@@ -345,7 +349,7 @@ function vProgFazenda(chaveRota) {
   l.forEach(it => { (tal[it.c] = tal[it.c] || []).push(it); });
   const hj = hoje();
   app.innerHTML = `<div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
-    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Branco = pendente · laranja = em coleta · verde = concluída.</p>
+    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Branco = pendente · laranja = em coleta · verde = concluída neste celular · cinza = já medida (recebida no escritório).</p>
     ${Object.entries(tal).map(([c, its]) => {
       const t = talhaoCad(c) || {}, it0 = its[0], venc = it0.dx && it0.dx < hj;
       return `<div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1"><h2 style="margin:0">Talhão ${esc(t.talhao || c)} <span class="mut">· ${esc(it0.t)}</span></h2>
@@ -354,13 +358,21 @@ function vProgFazenda(chaveRota) {
     }).join('')}`;
   const abrir = it => {
     let p = parcelaLocal(it);
-    if (!p) {
-      if (S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n)) return toast('Já existe essa parcela com outro tipo neste celular.');
-      p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx } });
-      toast(`Parcela ${it.n} criada · equipe ${S.params.equipe}`);
-      return ir('#p=' + p.id + '&aba=nav');
+    const r = recebida(it);
+    if (!p && r) {
+      confirmar(`A parcela ${it.n} do talhão ${it.c} já foi medida${r.e ? ' pela equipe ' + r.e : ''}${r.d ? ' em ' + dBr(r.d) : ''} e recebida no escritório. Abrir para medir de novo?`, 'Abrir mesmo assim').then(ok => { if (ok) abrirNova(it); });
+      return;
     }
+    if (!p) return abrirNova(it);
     ir('#p=' + p.id + (p.status === 'P' ? '&aba=nav' : '&aba=covas'));
+  };
+  const abrirNova = it => {
+    {
+      if (S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n)) return toast('Já existe essa parcela com outro tipo neste celular.');
+      const p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx } });
+      toast(`Parcela ${it.n} criada · equipe ${S.params.equipe}`);
+      ir('#p=' + p.id + '&aba=nav');
+    }
   };
   app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrir(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
   mapa = criarMapa($('#map'));
@@ -450,7 +462,7 @@ function criarMapa(el) {
   m.on('baselayerchange', e => { S.params.mapa = e.name === 'Ruas' ? 'osm' : 'sat'; salvar(); });
   return m;
 }
-const corStatus = s => s === 'F' ? '#1f7a3f' : s === 'A' ? '#ff6b00' : '#ffffff';
+const corStatus = s => s === 'F' ? '#1f7a3f' : s === 'A' ? '#ff6b00' : s === 'R' ? '#9aa59d' : '#ffffff';
 function baixarMapaOffline(pontos) {
   if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return toast('Abra o app pelo endereço publicado para usar mapa offline.');
   const baixar = pts => {

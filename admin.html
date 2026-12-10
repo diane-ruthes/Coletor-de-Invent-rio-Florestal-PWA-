@@ -56,6 +56,8 @@ td.r,th.r{text-align:right}
 .msg{padding:10px 12px;border-radius:8px;font-size:14px;margin-top:10px}
 .msg.ok{background:#e6f4ea;color:var(--ok)}.msg.err{background:var(--warnbg);color:var(--warn)}
 .leaflet-tooltip.lbl{background:none;border:0;box-shadow:none;padding:0;font-weight:800;font-size:11px;color:#123d2a}.leaflet-tooltip.lbl::before{display:none}
+
+.pn{display:inline-block;min-width:26px;padding:1px 5px;margin:1px;border-radius:6px;border:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}.pn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </style>
 </head>
@@ -73,6 +75,12 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <div class="card" id="cRev" hidden><h2><span class="n">2</span>Revisar e adicionar</h2>
     <div id="rev"></div>
     <button class="btn g w" id="add" style="margin-top:10px">Adicionar à programação</button>
+  </div>
+  <div class="card"><h2><span class="n">↩</span>Retornos das equipes</h2>
+    <p class="mut" style="margin-top:0">Arraste aqui os Excel que as equipes enviaram pelo app (pode ser vários de uma vez). As parcelas recebidas ficam marcadas e, ao publicar, os celulares passam a ver o que já foi medido.</p>
+    <div class="drop" id="dropR"><b>Arraste os Excel recebidos</b><br><span class="mut">ou clique para escolher</span></div>
+    <input type="file" id="arqR" accept=".xlsx,.xls" multiple hidden>
+    <div id="lidoR"></div>
   </div>
   <div class="card"><h2><span class="n">3</span>Publicar para as equipes</h2>
     <p class="mut" style="margin-top:0">Publica o arquivo <code>programacao.json</code> no repositório. Os celulares recebem a programação na próxima vez que abrirem o app com internet.</p>
@@ -112,7 +120,7 @@ const dBr = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '�
 const CORES = ['#ff6b00', '#1a73e8', '#8e24aa', '#00897b', '#c62828', '#6d4c41'];
 
 let PUB = { atualizado: '', itens: [] };   // programação como está publicada
-let TRAB = { itens: [] };                   // cópia de trabalho (o que será publicado)
+let TRAB = { itens: [], recebidas: [] };    // cópia de trabalho (o que será publicado)
 let NOVOS = [];                              // itens lidos do Excel, ainda não adicionados
 let alterado = false;
 
@@ -205,26 +213,38 @@ $('#add').onclick = () => {
 
 // ---------- lista e mapa ----------
 let mapa = null, camada = null;
+const chaveIt = i => i.c + '|' + i.n + '|' + i.t;
+let RMAP = new Map();
+function indexarRecebidas() { RMAP = new Map(TRAB.recebidas.map(r => [r.c + '|' + r.n + '|' + r.t, r])); }
+const rec = i => RMAP.get(chaveIt(i));
+const pct = (a, b) => { if (!b) return '–'; const v = a / b * 100; return (v > 0 && v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)) + '%'; };
+function barra(a, b) { return `<span style="display:inline-block;width:90px;height:8px;border-radius:8px;background:#e7ece5;vertical-align:middle;overflow:hidden"><i style="display:block;height:100%;width:${b ? a / b * 100 : 0}%;background:var(--ok)"></i></span>`; }
 function desenhar() {
+  indexarRecebidas();
   const todos = TRAB.itens.concat(NOVOS.map(i => Object.assign({ novo: 1 }, i)));
   const meses = [...new Set(todos.map(i => i.m))].sort();
-  $('#kpis').innerHTML = [['Meses', meses.length], ['Fazendas', new Set(todos.map(i => i.p)).size], ['Talhões', new Set(todos.map(i => i.c)).size], ['Parcelas', todos.length]].map(([n, v]) => `<div class="kpi"><b>${v}</b><span>${n}${NOVOS.length && n === 'Parcelas' ? ` (${NOVOS.length} em revisão)` : ''}</span></div>`).join('');
+  const nRec = todos.filter(rec).length, fora = TRAB.recebidas.filter(r => !TRAB.itens.some(i => chaveIt(i) === r.c + '|' + r.n + '|' + r.t)).length;
+  $('#kpis').innerHTML = [['Programadas', todos.length, NOVOS.length ? `${NOVOS.length} em revisão` : `${meses.length} mês(es) · ${new Set(todos.map(i => i.p)).size} fazendas`], ['Recebidas', nRec, pct(nRec, todos.length) + ' concluído'], ['Pendentes', todos.length - nRec, ''], ['Fora da programação', fora, 'recebidas sem estar programadas']]
+    .map(([n, v, sub]) => `<div class="kpi"><b>${v}</b><span>${n}${sub ? ' · ' + sub : ''}</span></div>`).join('');
   $('#pub').disabled = !alterado;
   $('#lista').innerHTML = meses.length ? meses.map((m, mi) => {
     const lm = todos.filter(i => i.m === m), fz = {};
     lm.forEach(i => { (fz[i.p] = fz[i.p] || []).push(i); });
-    const emRev = lm.some(i => i.novo), tipos = [...new Set(lm.map(i => i.t))].join(', ');
-    return `<details class="mes" ${meses.length === 1 || emRev ? 'open' : ''}><summary><span style="width:14px;height:14px;border-radius:50%;background:${CORES[mi % CORES.length]};flex:none"></span>${esc(nomeMes(m))} <span class="mut">· ${esc(tipos)} · ${Object.keys(fz).length} fazendas · ${lm.length} parcelas</span>${emRev ? '<span class="tag novo">em revisão</span>' : ''}
+    const emRev = lm.some(i => i.novo), tipos = [...new Set(lm.map(i => i.t))].join(', '), rm = lm.filter(rec).length;
+    const eq = {}; lm.forEach(i => { const r = rec(i); if (r) eq[r.e || '—'] = (eq[r.e || '—'] || 0) + 1; });
+    return `<details class="mes" ${meses.length === 1 || emRev ? 'open' : ''}><summary><span style="width:14px;height:14px;border-radius:50%;background:${CORES[mi % CORES.length]};flex:none"></span>${esc(nomeMes(m))} <span class="mut">· ${esc(tipos)} · ${Object.keys(fz).length} fazendas · ${rm} de ${lm.length} recebidas (${pct(rm, lm.length)})</span> ${barra(rm, lm.length)}${emRev ? '<span class="tag novo">em revisão</span>' : ''}
       <span style="flex:1"></span>${emRev ? '' : `<button class="btn sm dan" data-rm="${esc(m)}">Remover mês</button>`}</summary>
+      ${Object.keys(eq).length ? `<div class="tbl" style="padding-top:4px"><table style="width:auto"><thead><tr><th>Equipe</th><th class="r">Parcelas recebidas</th></tr></thead><tbody>${Object.entries(eq).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<tr><td>${esc(e)}</td><td class="r">${n}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${Object.entries(fz).sort((a, b) => a[1][0].f.localeCompare(b[1][0].f)).map(([pid, lf]) => {
         const tl = {}; lf.forEach(i => { (tl[i.c + '|' + i.t] = tl[i.c + '|' + i.t] || []).push(i); });
-        return `<details class="faz"><summary><b>${esc(lf[0].f)}</b><span class="mut">${esc(pid)} · ${Object.keys(tl).length} talhões · ${lf.length} parcelas</span><span style="flex:1"></span><button class="btn sm" data-zoom="${esc(m + '|' + pid)}">Ver no mapa</button></summary>
-          <div class="tbl"><table><thead><tr><th>Talhão</th><th>Tipo</th><th class="r">Parcelas</th><th>Números</th><th>Data mínima</th><th>Data medição</th><th>Data máxima</th></tr></thead><tbody>
-          ${Object.entries(tl).sort().map(([k, l]) => `<tr><td>${esc(l[0].c)}</td><td>${esc(l[0].t)}</td><td class="r">${l.length}</td><td>${esc(l.map(i => i.n).sort((a, b) => a - b).join(', '))}</td><td>${dBr(l[0].di)}</td><td>${dBr(l[0].dm)}</td><td>${dBr(l[0].dx)}</td></tr>`).join('')}
+        const rf = lf.filter(rec).length;
+        return `<details class="faz"><summary><b>${esc(lf[0].f)}</b><span class="mut">${esc(pid)} · ${Object.keys(tl).length} talhões · ${rf}/${lf.length} recebidas</span> ${barra(rf, lf.length)}<span style="flex:1"></span>${rf === lf.length ? '<span class="tag">concluída</span>' : ''}<button class="btn sm" data-zoom="${esc(m + '|' + pid)}">Ver no mapa</button></summary>
+          <div class="tbl"><table><thead><tr><th>Talhão</th><th>Tipo</th><th class="r">Recebidas</th><th>Parcelas (verde = recebida)</th><th>Data mínima</th><th>Data medição</th><th>Data máxima</th></tr></thead><tbody>
+          ${Object.entries(tl).sort().map(([k, l]) => `<tr><td>${esc(l[0].c)}</td><td>${esc(l[0].t)}</td><td class="r">${l.filter(rec).length}/${l.length}</td><td>${l.slice().sort((a, b) => a.n - b.n).map(i => { const r = rec(i); return r ? `<span class="pn ok" title="${esc((r.e || '') + ' · ' + dBr(r.d))}">${esc(i.n)}</span>` : `<span class="pn">${esc(i.n)}</span>`; }).join('')}</td><td>${dBr(l[0].di)}</td><td>${dBr(l[0].dm)}</td><td>${dBr(l[0].dx)}</td></tr>`).join('')}
           </tbody></table></div></details>`;
       }).join('')}</details>`;
   }).join('') : '<div class="card"><p style="margin:0">Nenhuma programação ainda. Suba o cronograma do mês no passo 1.</p></div>';
-  // mapa
+  // mapa: verde = recebida, laranja = pendente
   if (!mapa) {
     mapa = L.map('map').setView([-20.5, -53.3], 8);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(mapa);
@@ -233,12 +253,55 @@ function desenhar() {
   camada = L.layerGroup().addTo(mapa);
   const pts = [];
   todos.forEach(i => {
-    if (i.la == null) return; pts.push([i.la, i.lo]);
-    L.circleMarker([i.la, i.lo], { radius: 5, color: '#fff', weight: 1, fillColor: CORES[meses.indexOf(i.m) % CORES.length], fillOpacity: .95 })
-      .bindTooltip(`${esc(i.f)}<br>${esc(i.c)} · parcela ${esc(i.n)} · ${esc(i.t)}<br>${esc(nomeMes(i.m))}`).addTo(camada);
+    if (i.la == null) return; pts.push([i.la, i.lo]); const r = rec(i);
+    L.circleMarker([i.la, i.lo], { radius: 5, color: '#fff', weight: 1, fillColor: r ? '#1f7a3f' : '#ff6b00', fillOpacity: .95 })
+      .bindTooltip(`${esc(i.f)}<br>${esc(i.c)} · parcela ${esc(i.n)} · ${esc(i.t)}<br>${esc(nomeMes(i.m))}<br>${r ? `Recebida · ${esc(r.e || '')} · ${dBr(r.d)}` : 'Pendente'}`).addTo(camada);
   });
-  if (pts.length) mapa.fitBounds(pts, { padding: [20, 20] });
+  if (pts.length && !desenhar.ja) { mapa.fitBounds(pts, { padding: [20, 20] }); desenhar.ja = true; }
 }
+
+// ---------- retornos das equipes (Excel exportado pelo app) ----------
+async function lerRetornos(files) {
+  const lidas = new Map(), avisos = [];
+  for (const f of files) {
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false });
+      for (const n of wb.SheetNames) {
+        const l = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+        if (!l.length) continue;
+        const cab = l[0].map(norm), ix = k => cab.indexOf(k);
+        const iC = ix('cdtalhao'), iN = ix('nmparcela'), iT = ix('dctipoparcela'), iE = ix('cdequipe'), iF = ix('cdfazenda'), iD = ix('dtfinal'), iDi = ix('dtinicial');
+        if (iC < 0 || iN < 0) { avisos.push(`${f.name} / ${n}: não tem as colunas CD_TALHAO e NM_PARCELA.`); continue; }
+        for (const r of l.slice(1)) {
+          if (r[iC] == null || r[iN] == null) continue;
+          const c = String(r[iC]).trim(), nn = +r[iN];
+          let t = iT >= 0 && r[iT] ? String(r[iT]).trim() : '';
+          // tipo antigo/ausente: usa o da programação quando só existe uma parcela com esse talhão e número
+          if (!['IPC', 'IFC', 'IFQ6', 'IFQ12', 'Auditoria'].includes(t)) { const cand = TRAB.itens.filter(i => i.c === c && i.n === nn); t = cand.length === 1 ? cand[0].t : (t || 'IPC'); }
+          const k = c + '|' + nn + '|' + t, ant = lidas.get(k);
+          const d = dataIso(r[iD] ?? r[iDi]);
+          if (ant) { ant.q++; continue; }
+          lidas.set(k, { c, n: nn, t, p: iF >= 0 ? String(r[iF] ?? '') : c.slice(0, 4), e: iE >= 0 ? String(r[iE] ?? '').trim() : '', d, q: 1, a: f.name, r: agora().slice(0, 10) });
+        }
+      }
+    } catch (e) { avisos.push(`${f.name}: ${e.message}`); }
+  }
+  let novas = 0, atual = 0, fora = 0;
+  const idx = new Map(TRAB.recebidas.map((r, i) => [r.c + '|' + r.n + '|' + r.t, i]));
+  for (const [k, r] of lidas) {
+    if (!TRAB.itens.some(i => chaveIt(i) === k)) fora++;
+    if (idx.has(k)) { TRAB.recebidas[idx.get(k)] = r; atual++; } else { TRAB.recebidas.push(r); novas++; }
+  }
+  if (lidas.size) alterado = true;
+  $('#lidoR').innerHTML = `<div class="msg ${lidas.size ? 'ok' : 'err'}">${files.length} arquivo(s): <b>${lidas.size}</b> parcelas lidas · ${novas} novas · ${atual} já recebidas antes (atualizadas)${fora ? ` · ${fora} fora da programação` : ''}.${lidas.size ? '<br>Clique em <b>Publicar programação</b> para os celulares verem.' : ''}</div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 6).map(esc).join('<br>')}</div>` : '');
+  desenhar();
+}
+const dropR = $('#dropR');
+dropR.onclick = () => $('#arqR').click();
+$('#arqR').onchange = e => { if (e.target.files.length) lerRetornos([...e.target.files]); e.target.value = ''; };
+dropR.ondragover = e => { e.preventDefault(); dropR.classList.add('on'); };
+dropR.ondragleave = () => dropR.classList.remove('on');
+dropR.ondrop = e => { e.preventDefault(); dropR.classList.remove('on'); if (e.dataTransfer.files.length) lerRetornos([...e.dataTransfer.files]); };
 $('#lista').addEventListener('click', e => {
   const rm = e.target.closest('[data-rm]'), zm = e.target.closest('[data-zoom]');
   if (rm) { e.preventDefault(); const m = rm.dataset.rm; const n = TRAB.itens.filter(i => i.m === m).length; if (confirmarTexto(`Remover ${nomeMes(m)} (${n} parcelas) da programação?`)) { TRAB.itens = TRAB.itens.filter(i => i.m !== m); alterado = true; desenhar(); } }
@@ -248,7 +311,7 @@ $('#lista').addEventListener('click', e => {
 function confirmarTexto(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
 
 // ---------- publicar ----------
-const json = () => JSON.stringify({ atualizado: agora(), itens: TRAB.itens.map(({ novo, ...i }) => i) });
+const json = () => JSON.stringify({ atualizado: agora(), itens: TRAB.itens.map(({ novo, ...i }) => i), recebidas: TRAB.recebidas });
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
@@ -287,7 +350,7 @@ function toastFuso() { if (NOVOS.length) $('#lido').insertAdjacentHTML('beforeen
 // ---------- início: carrega a programação publicada ----------
 try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_repo'); if (t) $('#token').value = t; if (r) $('#repo').value = r; } catch (e) {}
 fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
-  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice() }; }
+  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice() }; }
   infoPub(); desenhar();
 });
 }

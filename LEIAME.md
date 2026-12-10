@@ -27,6 +27,8 @@ Página só para o escritório: `admin.html` (ex.: https://diane-ruthes.github.i
 1. Suba o cronograma do mês (.xlsx com a aba de talhões, que tem a coluna Mês, e a aba PARCELAS_xxx, que tem Chave, NM_PARCELA, POINT_X e POINT_Y em UTM 22S). O tipo (IPC/IFC/IFQ6/IFQ12/Auditoria) vem do nome da aba.
 2. Confira a lista (mês → fazenda → talhão) e o mapa e clique em **Adicionar à programação**. Subir de novo o mesmo mês e tipo substitui o anterior.
 3. Clique em **Publicar programação** (precisa de um token do GitHub com permissão Contents: Read and write) ou baixe o `programacao.json` e suba no repositório.
+4. **Retornos:** arraste na página os Excel que as equipes enviaram. Ela mostra programadas, recebidas e pendentes por mês, fazenda, talhão e equipe (verde = recebida). Ao publicar, os celulares passam a mostrar essas parcelas em cinza (já medidas) e avisam antes de medir de novo.
+
 Nos celulares: **Iniciar coleta** → equipe → mês → fazenda → toque no número da parcela. A parcela abre já com a seta até o ponto programado. Todas as equipes veem todas as parcelas.
 
 ## Uso no campo
