@@ -20,15 +20,17 @@ const ICON = {
 
 // ---------- estado e armazenamento (IndexedDB, com reserva em localStorage) ----------
 const CODIGOS_PADRAO = [
-  { cd: 'N', dc: 'Normal', exigeDap: true }, { cd: 'F', dc: 'Falha', exigeDap: false },
-  { cd: 'M', dc: 'Morta', exigeDap: false }, { cd: 'D', dc: 'Dominante', exigeDap: true },
-  { cd: 'Q', dc: 'Quebrada', exigeDap: true }, { cd: 'B', dc: 'Bifurcada', exigeDap: true },
-  { cd: 'I', dc: 'Inclinada', exigeDap: true }, { cd: 'T', dc: 'Tortuosa', exigeDap: true },
-  { cd: 'P', dc: 'Praga/doença', exigeDap: true }, { cd: 'V', dc: 'Dano vento/fogo', exigeDap: true }
-];
+  ['A', 'Árvore suprimida (HT<1,50 m) – apenas IFQ12', 1], ['B', 'Bifurcada > 1,3 m', 1], ['C', 'Cancro', 1], ['D', 'Dominante', 1],
+  ['E', 'Remanescente', 1], ['F', 'Falha', 0], ['G', 'Galha', 1], ['H', 'Caída', 0], ['I', 'Inclinada', 1], ['K', 'Ponteiro perfilhado', 1],
+  ['L', 'Bifurcada < 1,3 m', 1], ['M', 'Morta ou seca', 1], ['N', 'Normal', 1], ['O', 'Quebra de ponteiro (Lw11)', 1], ['P', 'Pau preto', 1],
+  ['Q', 'Quebrada', 1], ['R', 'Formiga', 1], ['S', 'Toco', 0], ['T', 'Torta', 1], ['U', 'CAP deformado', 1], ['V', 'Ponteiro seco', 1],
+  ['Y', 'Anomalia', 1], ['W', 'TO-', 1]
+].map(([cd, dc, ex]) => ({ cd, dc, exigeDap: !!ex }));
+// códigos que não podem ser dominantes (sem copa inteira / sem árvore)
+const NAO_DOMINANTE = ['A', 'F', 'H', 'M', 'O', 'Q', 'S', 'V'];
 const NOVO = () => ({
-  v: 1,
-  params: { coletor: '01', capdap: 'C', dapMin: 4, alturasMedir: 10, dominantes: 5, equipes: ['E01'], equipe: 'E01', codigos: CODIGOS_PADRAO, mapa: 'sat' },
+  v: 2,
+  params: { coletor: '01', capdap: 'C', dapMin: 4, alturasMedir: 10, dominantes: 4, equipes: ['E01'], equipe: 'E01', codigos: CODIGOS_PADRAO, mapa: 'sat' },
   talhoes: [], parcelas: [], covas: {}
 });
 let S = NOVO();
@@ -48,7 +50,10 @@ async function carregar() {
   let dado = null;
   if (db) dado = await new Promise(res => { try { const q = db.transaction('kv').objectStore('kv').get('estado'); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
   if (!dado) { try { dado = JSON.parse(localStorage.getItem('inventario') || 'null'); } catch (e) {} }
-  if (dado) { S = Object.assign(NOVO(), dado); S.params = Object.assign(NOVO().params, dado.params || {}); }
+  if (dado) {
+    S = Object.assign(NOVO(), dado); S.params = Object.assign(NOVO().params, dado.params || {});
+    if (!dado.v || dado.v < 2) { S.params.codigos = CODIGOS_PADRAO; S.params.dominantes = 4; S.params.alturasMedir = 10; S.v = 2; salvar(); }
+  }
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 }
 let tSalvar = null;
@@ -76,10 +81,10 @@ function toast(msg, desfazer) {
   t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), desfazer ? 6000 : 2800);
 }
 $('#toast button').onclick = () => { if (toastFn) toastFn(); $('#toast').classList.remove('on'); };
-function confirmar(msg, ok = 'Confirmar', perigo = false) {
+function confirmar(msg, ok = 'Confirmar', perigo = false, itens = null, pergunta = '') {
   return new Promise(res => {
     const d = $('#dlg');
-    d.innerHTML = `<p style="margin-top:0">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn" data-r="0">Cancelar</button><button class="btn ${perigo ? 'dan' : 'g'}" data-r="1">${esc(ok)}</button></div>`;
+    d.innerHTML = `<p style="margin-top:0">${esc(msg)}</p>${itens ? `<ul style="padding-left:20px">${itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul><p><b>${esc(pergunta)}</b></p>` : ''}<div class="row" style="justify-content:flex-end"><button class="btn" data-r="0">Cancelar</button><button class="btn ${perigo ? 'dan' : 'g'}" data-r="1">${esc(ok)}</button></div>`;
     d.onclick = e => { const r = e.target.closest('[data-r]'); if (r) { d.close(); res(r.dataset.r === '1'); } };
     d.showModal();
   });
@@ -368,9 +373,24 @@ function proximaPos(lista) {
   const u = lista[lista.length - 1];
   return { fila: u.fila, cova: u.cova + 1, fuste: 1 };
 }
+const codsDe = c => [c.cod1, c.cod2, c.cod3].filter(Boolean);
+const rotulo = c => `${c.fila}/${c.cova}/${c.fuste}`;
+// normal = árvore viva sem código (ou só N); dominante = D; quebrada = Q
 function contAlturas(lista) {
-  const dom = lista.filter(c => [c.cod1, c.cod2, c.cod3].includes('D'));
-  return { norm: lista.filter(c => c.altura > 0 && ![c.cod1, c.cod2, c.cod3].includes('D')).length, dom: dom.filter(c => c.altura > 0).length };
+  const normais = lista.filter(c => c.dap > 0 && codsDe(c).every(x => x === 'N'));
+  const dom = lista.filter(c => codsDe(c).includes('D')), queb = lista.filter(c => codsDe(c).includes('Q'));
+  const semH = l => l.filter(c => !(c.altura > 0));
+  return { norm: normais.filter(c => c.altura > 0).length, dom: dom.length, domH: dom.length - semH(dom).length, queb: queb.length, quebH: queb.length - semH(queb).length, domSem: semH(dom), quebSem: semH(queb) };
+}
+function pendencias(p) {
+  const l = covasDe(p.id), a = contAlturas(l), P = S.params, out = [];
+  if (!l.length) out.push('Nenhuma cova registrada');
+  if (p.lat == null) out.push('Posição GPS não gravada');
+  if (a.norm < P.alturasMedir) out.push(`Alturas normais (sem código): ${a.norm} de ${P.alturasMedir}`);
+  if (a.dom < P.dominantes) out.push(`Dominantes identificados: ${a.dom} de ${P.dominantes}`);
+  if (a.domSem.length) out.push(`Dominantes sem altura: ${a.domSem.map(rotulo).join(', ')}`);
+  if (a.quebSem.length) out.push(`Quebradas sem altura: ${a.quebSem.map(rotulo).join(', ')}`);
+  return out;
 }
 function aCovas(p) {
   const lista = covasDe(p.id);
@@ -382,12 +402,15 @@ function aCovas(p) {
       <label class="f num">${ehCap ? 'CAP (cm)' : 'DAP (cm)'}<input id="med" inputmode="decimal" autocomplete="off"></label>
       <label class="f num">Altura (m)<input id="alt" inputmode="decimal" autocomplete="off"></label></div>
       <p class="mut" id="conv" style="margin:6px 0 0"></p><div id="avisos"></div>
-      <h2 style="margin-top:12px">Códigos <span class="mut">(até 3)</span></h2>
-      <div class="chips" id="chips">${S.params.codigos.map(c => `<button class="chip" data-c="${esc(c.cd)}">${esc(c.cd)}<small>${esc(c.dc)}</small></button>`).join('')}</div>
+      <button class="btn pri w" id="salvar" style="min-height:64px;font-size:20px;margin-top:10px">Salvar e próxima cova</button>
+      <div class="grid3" style="margin-top:8px"><button class="btn sm" id="fuste">+ Fuste</button><button class="btn sm" id="fila">Nova fila</button><button class="btn sm dan" id="cancel" hidden>Excluir</button></div>
+      <h2 style="margin-top:14px">Códigos <span class="mut">(até 3)</span></h2>
+      <div class="codes" id="chips">${S.params.codigos.map(c => `<button class="chip" data-c="${esc(c.cd)}" title="${esc(c.dc)}" aria-label="${esc(c.cd + ' ' + c.dc)}">${esc(c.cd)}</button>`).join('')}</div>
+      <p class="mut" id="legenda" style="margin:6px 0 0"></p>
       <label class="f" style="margin-top:10px">Nota<input id="nota" autocomplete="off"></label>
-      <div class="counter" id="cont"></div>
-      <button class="btn pri w" id="salvar" style="min-height:64px;font-size:20px">Salvar e próxima cova</button>
-      <div class="grid3" style="margin-top:8px"><button class="btn sm" id="fuste">+ Fuste</button><button class="btn sm" id="fila">Nova fila</button><button class="btn sm" id="cancel" hidden>Cancelar</button></div></div>
+      <div class="counter" id="cont"></div></div>
+    <div class="card" id="pend" hidden></div>
+    <button class="btn g w" id="idDom" style="margin-bottom:12px">Finalizar CAPs e identificar dominantes</button>
     <div class="card" style="padding:8px"><div class="scroll"><table class="tb"><thead><tr><th>F/C/Fu</th><th>${ehCap ? 'CAP' : 'DAP'}</th><th>DAP</th><th>Alt</th><th>Cód</th></tr></thead><tbody id="tb"></tbody></table></div>
       <p class="mut" style="margin:6px">Toque numa linha para corrigir.</p></div>`;
   const med = $('#med'), alt = $('#alt');
@@ -396,11 +419,15 @@ function aCovas(p) {
   const pintaChips = () => {
     document.querySelectorAll('#chips .chip').forEach(b => b.classList.toggle('on', cods.includes(b.dataset.c)));
     const ex = exigeDap(); med.disabled = !ex; if (!ex) med.value = '';
+    $('#legenda').textContent = cods.map(c => `${c} = ${(codigo(c) || { dc: '?' }).dc}`).join(' · ');
     validar();
   };
   const pintaCont = () => {
     const a = contAlturas(lista), m = S.params.alturasMedir, d = S.params.dominantes;
-    $('#cont').innerHTML = `<span class="pill ${a.norm >= m ? 'F' : 'A'}">Alturas ${a.norm}/${m}</span><span class="pill ${a.dom >= d ? 'F' : 'A'}">Dominantes ${a.dom}/${d}</span><span class="pill">${lista.length} registros</span>`;
+    $('#cont').innerHTML = `<span class="pill ${a.norm >= m ? 'F' : 'A'}">Alt. normais ${a.norm}/${m}</span><span class="pill ${a.dom >= d && a.domH >= a.dom ? 'F' : 'A'}">Dominantes ${a.domH}/${d}</span>${a.queb ? `<span class="pill ${a.quebH >= a.queb ? 'F' : 'A'}">Quebradas ${a.quebH}/${a.queb}</span>` : ''}<span class="pill">${lista.length} registros</span>`;
+    const pend = a.domSem.concat(a.quebSem.filter(c => !a.domSem.includes(c)));
+    const el = $('#pend'); el.hidden = !pend.length;
+    el.innerHTML = pend.length ? `<h2>Alturas pendentes (${pend.length})</h2><p class="mut" style="margin-top:0">Toque para medir a altura.</p><div class="chips">${pend.map(c => `<button class="chip" data-h="${esc(c.id)}">${rotulo(c)} <small>${codsDe(c).filter(x => x === 'D' || x === 'Q').join('')} · ${ehCap ? 'CAP' : 'DAP'} ${fmt(ehCap ? c.cap : c.dap, 1)}</small></button>`).join('')}</div>` : '';
   };
   const pintaTabela = () => {
     $('#tb').innerHTML = lista.slice().reverse().slice(0, 60).map(c => `<tr data-id="${esc(c.id)}" class="${c.id === edita ? 'sel' : ''}"><td>${c.fila}/${c.cova}/${c.fuste}</td><td>${fmt(ehCap ? c.cap : c.dap, 1)}</td><td>${fmt(c.dap, 1)}</td><td>${fmt(c.altura, 1)}</td><td>${esc([c.cod1, c.cod2, c.cod3].filter(Boolean).join(' '))}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">Nenhuma cova ainda.</td></tr>';
@@ -416,12 +443,13 @@ function aCovas(p) {
     if (h != null && (h < 1.3 || h > 60)) av.push('Altura fora do intervalo esperado');
     $('#avisos').innerHTML = av.map(a => `<div class="alert">⚠ ${esc(a)}</div>`).join('');
   }
-  function carregarEdicao(c) {
+  function carregarEdicao(c, focoAlt) {
     edita = c.id; pos = { fila: c.fila, cova: c.cova, fuste: c.fuste };
     med.value = (ehCap ? c.cap : c.dap) ?? ''; alt.value = c.altura ?? ''; $('#nota').value = c.nota || '';
     cods = [c.cod1, c.cod2, c.cod3].filter(Boolean);
-    $('#salvar').textContent = 'Atualizar cova'; $('#cancel').hidden = false; $('#cancel').textContent = 'Excluir';
+    $('#salvar').textContent = 'Atualizar cova'; $('#cancel').hidden = false;
     pintaPos(); pintaChips(); pintaTabela(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (focoAlt) setTimeout(() => alt.focus(), 300);
   }
   function limpar(novaPos) {
     edita = null; med.value = ''; alt.value = ''; $('#nota').value = ''; cods = ['N'];
@@ -458,6 +486,7 @@ function aCovas(p) {
       else { if (c === 'N') cods = []; else cods = cods.filter(x => x !== 'N'); if (cods.length < 3) cods.push(c); else toast('Máximo de 3 códigos'); }
       pintaChips();
     } else if (tr) { const c = lista.find(x => x.id === tr.dataset.id); if (c) carregarEdicao(c); }
+    else { const h = e.target.closest('[data-h]'); if (h) { const c = lista.find(x => x.id === h.dataset.h); if (c) carregarEdicao(c, true); } }
   };
   $('#salvar').onclick = salvarCova;
   $('#fuste').onclick = () => { if (!lista.length && !edita) return; pos = lista.length ? { fila: lista[lista.length - 1].fila, cova: lista[lista.length - 1].cova, fuste: Math.max(...lista.filter(c => c.fila === lista[lista.length - 1].fila && c.cova === lista[lista.length - 1].cova).map(c => c.fuste)) + 1 } : pos; pintaPos(); med.focus(); };
@@ -466,6 +495,20 @@ function aCovas(p) {
     const i = lista.findIndex(c => c.id === edita); if (i < 0) return;
     const [rem] = lista.splice(i, 1); salvar(); limpar();
     toast(`Cova ${rem.fila}/${rem.cova}/${rem.fuste} excluída`, () => { lista.push(rem); lista.sort((a, b) => a.fila - b.fila || a.cova - b.cova || a.fuste - b.fuste); salvar(); limpar(); });
+  };
+  $('#idDom').onclick = async () => {
+    const n = S.params.dominantes;
+    const eleg = lista.filter(c => c.dap > 0 && !codsDe(c).some(x => NAO_DOMINANTE.includes(x))).sort((a, b) => b.dap - a.dap);
+    if (!eleg.length) return toast('Nenhuma árvore apta a dominante.');
+    const sel = eleg.slice(0, n);
+    const jaTem = lista.some(c => codsDe(c).includes('D'));
+    if (jaTem && !(await confirmar(`Remarcar os ${n} dominantes pelos maiores ${ehCap ? 'CAPs' : 'DAPs'}? As marcações D atuais serão substituídas.`, 'Remarcar'))) return;
+    const setC = (c, l) => { l = l.slice(0, 3); c.cod1 = l[0] || null; c.cod2 = l[1] || null; c.cod3 = l[2] || null; };
+    lista.forEach(c => { if (codsDe(c).includes('D') && !sel.includes(c)) { const l = codsDe(c).filter(x => x !== 'D'); setC(c, l.length ? l : ['N']); } });
+    sel.forEach(c => { if (!codsDe(c).includes('D')) { const l = codsDe(c).filter(x => x !== 'N'); setC(c, ['D'].concat(l)); } });
+    salvar(); limpar(); edita = null;
+    toast(`${sel.length} dominantes: ${sel.map(rotulo).join(', ')}${sel.length < n ? ' (faltam árvores aptas)' : ''}`);
+    $('#pend').scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   med.oninput = alt.oninput = validar;
   med.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); alt.focus(); } };
@@ -485,23 +528,18 @@ function estat(p) {
   return { reg: l.length, covas, fustes: vivos.length, falhas, pf: covas ? falhas / covas * 100 : null, dap: media(ds), dg, dmin: ds.length ? Math.min(...ds) : null, dmax: ds.length ? Math.max(...ds) : null, h: media(hs), nh: hs.length, gha: a ? g / a * 10000 : null, nha: a ? vivos.length / a * 10000 : null, area: a };
 }
 function aResumo(p) {
-  const e = estat(p), a = contAlturas(covasDe(p.id));
+  const e = estat(p), pend = pendencias(p);
   app.innerHTML = `<div class="kpis">
       ${[['Covas', e.covas, 0], ['Fustes vivos', e.fustes, 0], ['Falhas/mortas', e.pf, 1, '%'], ['DAP médio', e.dap, 1, 'cm'], ['Dg (quadrático)', e.dg, 1, 'cm'], ['DAP mín–máx', null, 0, '', `${fmt(e.dmin, 1)}–${fmt(e.dmax, 1)}`], ['Altura média', e.h, 1, 'm'], ['Área basal', e.gha, 2, 'm²/ha'], ['Fustes por ha', e.nha, 0], ['Área da parcela', e.area, 0, 'm²']]
         .map(([n, v, d, u, txt]) => `<div class="kpi"><span>${n}</span><div class="big">${txt || fmt(v, d)}</div><span>${u || '&nbsp;'}</span></div>`).join('')}</div>
     <div class="card" style="margin-top:12px"><h2>Checagem antes de concluir</h2>
-      <ul style="margin:0;padding-left:20px">
-        <li>${p.lat != null ? '✓ Posição GPS gravada' : '✗ Falta gravar a posição GPS'}</li>
-        <li>${a.norm >= S.params.alturasMedir ? '✓' : '✗'} Alturas normais: ${a.norm} de ${S.params.alturasMedir}</li>
-        <li>${a.dom >= S.params.dominantes ? '✓' : '✗'} Alturas dominantes: ${a.dom} de ${S.params.dominantes}</li>
-        <li>${e.reg ? '✓' : '✗'} ${e.reg} registros de covas</li></ul></div>
+      ${pend.length ? `<ul style="margin:0;padding-left:20px;color:var(--warn);font-weight:600">${pend.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p style="margin:0;color:var(--ok);font-weight:700">✓ Tudo completo: GPS, alturas normais, dominantes e quebradas.</p>'}</div>
     ${p.status === 'F'
       ? `<div class="card"><b>Parcela concluída</b> em ${esc(p.dtFim || '')}.</div><button class="btn w" id="reabrir">Reabrir parcela</button>`
       : '<button class="btn pri w" id="concluir" style="min-height:64px">Concluir parcela</button>'}`;
   const c = $('#concluir'), r = $('#reabrir');
   if (c) c.onclick = async () => {
-    const falta = p.lat == null || a.norm < S.params.alturasMedir || a.dom < S.params.dominantes || !e.reg;
-    if (falta && !(await confirmar('Há itens pendentes na checagem. Concluir mesmo assim?', 'Concluir'))) return;
+    if (pend.length && !(await confirmar('As informações desta parcela estão incompletas:', 'Finalizar mesmo assim', true, pend, 'Deseja finalizar a parcela mesmo assim?'))) return;
     p.status = 'F'; p.dtFim = agora(); salvar(); toast('Parcela concluída ✓');
     const t = talhao(p.talhaoId); const prox = S.parcelas.filter(q => q.talhaoId === p.talhaoId && q.status !== 'F').sort((x, y) => x.nm - y.nm)[0];
     ir(prox ? '#p=' + prox.id + '&aba=nav' : '#t=' + t.id);

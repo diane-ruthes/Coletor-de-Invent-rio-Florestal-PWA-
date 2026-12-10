@@ -19,6 +19,7 @@
 :root{color-scheme:light;--bg:#f4f6f1;--card:#fff;--ink:#0f1a14;--mut:#55635a;--line:#d7ddd3;--g:#123d2a;--g2:#1f6b45;--lg:#e3efe5;--acc:#ff6b00;--acc2:#c24f00;--warn:#b42318;--warnbg:#fde8e6;--ok:#1f7a3f;--fs:17px}
 body.sol{--bg:#fff;--card:#fff;--ink:#000;--mut:#222;--line:#000;--lg:#e9f3ea;--fs:19px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:var(--fs)/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -84,6 +85,8 @@ nav.tabs button.on{color:var(--g);box-shadow:inset 0 3px 0 var(--acc)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:48px;min-width:48px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:750;cursor:pointer}
 .chip small{font-weight:500;color:var(--mut);margin-left:4px}
+.codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+.codes .chip{padding:0;font-size:20px;min-height:52px}
 .chip.on{background:var(--g);border-color:var(--g);color:#fff}
 .chip.on small{color:#cfe6d6}
 .alert{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600;margin-top:8px}
