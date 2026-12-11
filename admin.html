@@ -58,6 +58,13 @@ td.r,th.r{text-align:right}
 .leaflet-tooltip.lbl{background:none;border:0;box-shadow:none;padding:0;font-weight:800;font-size:11px;color:#123d2a}.leaflet-tooltip.lbl::before{display:none}
 
 .pn{display:inline-block;min-width:26px;padding:1px 5px;margin:1px;border-radius:6px;border:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}.pn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.abas{display:flex;gap:4px;margin-bottom:14px;border-bottom:2px solid var(--line)}
+.abas button{border:0;background:none;padding:10px 16px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.abas button.on{color:var(--g);border-bottom-color:var(--acc)}
+.filtros{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}.filtros label.f{flex:1 1 150px;margin:0}
+.fig{position:relative;height:280px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rk{display:inline-block;height:10px;border-radius:5px;background:var(--g2);vertical-align:middle;margin-right:6px}
 code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </style>
 </head>
@@ -101,9 +108,22 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   </div>
 </aside>
 <main>
+  <div class="abas" role="tablist"><button class="on" data-v="prog" role="tab">Programação</button><button data-v="prod" role="tab">Produtividade das equipes</button></div>
+  <section id="vProg">
   <div class="kpis" id="kpis"></div>
   <div id="map"></div>
   <div id="lista"><p class="mut">Carregando a programação publicada…</p></div>
+  </section>
+  <section id="vProd" hidden>
+    <div class="card filtros"><label class="f">De<input type="date" id="pDe"></label><label class="f">Até<input type="date" id="pAte"></label>
+      <label class="f">Equipe<select id="pEq"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
+      <button class="btn" id="pXls" style="align-self:end;margin-bottom:10px">Exportar Excel</button></div>
+    <div class="kpis" id="pKpis"></div>
+    <div class="card"><h2>Parcelas por dia</h2><div class="fig" id="pFig"><svg id="pSvg"></svg></div><div class="leg" id="pLeg"></div></div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Ranking por equipe</h2><div class="tbl" style="padding:0 16px 14px"><table id="pTab"></table></div></div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Por fazenda</h2><div class="tbl" style="padding:0 16px 14px"><table id="pFaz"></table></div></div>
+    <p class="mut">Os números vêm dos Excel importados em "Retornos das equipes". Tempo por parcela = do início (criação da parcela no app) até a finalização; parcelas não finalizadas ficam fora dessa média. Dia trabalhado = dia em que a equipe tem pelo menos uma parcela recebida (pela data de finalização).</p>
+  </section>
 </main>
 </div>
 <script src="vendor/leaflet.js"></script>
@@ -143,6 +163,12 @@ const dataIso = v => {
   if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${p2(d.m)}-${p2(d.d)}` : ''; }
   const s = String(v).trim(), br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   return br ? `${br[3]}-${p2(br[2])}-${p2(br[1])}` : s.slice(0, 10);
+};
+const dataHora = v => {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${p2(d.m)}-${p2(d.d)} ${p2(d.H)}:${p2(d.M)}` : ''; }
+  const s = String(v).trim(), br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  return br ? `${br[3]}-${p2(br[2])}-${p2(br[1])} ${p2(br[4] || 0)}:${br[5] || '00'}` : s.slice(0, 16).replace('T', ' ');
 };
 const tipoDe = nome => { const n = norm(nome); return n.includes('ifq12') ? 'IFQ12' : n.includes('ifq6') ? 'IFQ6' : n.includes('ifc') ? 'IFC' : n.includes('ipc') ? 'IPC' : n.includes('auditoria') ? 'Auditoria' : ''; };
 const mesNum = s => { const i = MESES.findIndex(m => norm(m) === norm(s)); return i < 0 ? null : i + 1; };
@@ -261,6 +287,95 @@ function desenhar() {
   if (pts.length && !desenhar.ja) { mapa.fitBounds(pts, { padding: [20, 20] }); desenhar.ja = true; }
 }
 
+// ---------- produtividade das equipes ----------
+const CEQ = ['#1f6b45', '#ff6b00', '#1a73e8', '#8e24aa', '#c62828', '#00897b', '#6d4c41', '#f9a825', '#3949ab', '#d81b60', '#5d8a00', '#546e7a'];
+const minutos = (a, b) => { if (!a || !b) return null; const t = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0); const m = (t(b) - t(a)) / 60000; return m > 0 && m < 24 * 60 ? m : null; };
+const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
+const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
+let abaAtual = 'prog';
+document.querySelector('.abas').onclick = e => {
+  const b = e.target.closest('[data-v]'); if (!b) return; abaAtual = b.dataset.v;
+  document.querySelectorAll('.abas button').forEach(x => x.classList.toggle('on', x === b));
+  $('#vProg').hidden = abaAtual !== 'prog'; $('#vProd').hidden = abaAtual !== 'prod';
+  if (abaAtual === 'prod') produtividade(); else if (mapa) mapa.invalidateSize();
+};
+function filtrosProd() {
+  const rs = TRAB.recebidas, eqs = [...new Set(rs.map(r => r.e || '—'))].sort(), fzs = [...new Map(rs.map(r => [r.p, r.f || r.p])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const keep = (sel, html) => { const v = sel.value; sel.innerHTML = html; if ([...sel.options].some(o => o.value === v)) sel.value = v; };
+  keep($('#pEq'), '<option value="">Todas</option>' + eqs.map(e => `<option>${esc(e)}</option>`).join(''));
+  keep($('#pFz'), '<option value="">Todas</option>' + fzs.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join(''));
+  const dias = rs.map(diaDe).filter(Boolean).sort();
+  if (dias.length && !$('#pDe').value) { $('#pDe').value = dias[0]; $('#pAte').value = dias[dias.length - 1]; }
+}
+function dadosProd() {
+  const de = $('#pDe').value, ate = $('#pAte').value, eq = $('#pEq').value, fz = $('#pFz').value;
+  return TRAB.recebidas.filter(r => { const d = diaDe(r); return (!de || d >= de) && (!ate || d <= ate) && (!eq || (r.e || '—') === eq) && (!fz || r.p === fz); });
+}
+function produtividade() {
+  filtrosProd();
+  const rs = dadosProd();
+  if (!TRAB.recebidas.length) {
+    $('#pKpis').innerHTML = ''; $('#pSvg').innerHTML = ''; $('#pLeg').innerHTML = '';
+    $('#pTab').innerHTML = '<tr><td>Nenhum retorno importado ainda. Arraste os Excel das equipes em "Retornos das equipes".</td></tr>'; $('#pFaz').innerHTML = ''; return;
+  }
+  const eqs = [...new Set(TRAB.recebidas.map(r => r.e || '—'))].sort(), cor = e => CEQ[eqs.indexOf(e) % CEQ.length];
+  // por equipe
+  const por = {};
+  rs.forEach(r => {
+    const e = r.e || '—', o = por[e] = por[e] || { e, parc: 0, fustes: 0, alturas: 0, covas: 0, dias: new Set(), tempos: [], ult: '' };
+    o.parc++; o.fustes += r.q || 0; o.alturas += r.h || 0; o.covas += r.cv || 0; o.dias.add(diaDe(r));
+    const m = minutos(r.di, r.df); if (m != null) o.tempos.push(m);
+    if (diaDe(r) > o.ult) o.ult = diaDe(r);
+  });
+  const lin = Object.values(por).map(o => Object.assign(o, { nd: o.dias.size, pd: o.parc / Math.max(1, o.dias.size), fd: o.fustes / Math.max(1, o.dias.size), tm: o.tempos.length ? o.tempos.reduce((s, x) => s + x, 0) / o.tempos.length : null })).sort((a, b) => b.pd - a.pd);
+  const equipeDias = lin.reduce((s, o) => s + o.nd, 0), tempos = lin.flatMap(o => o.tempos);
+  const tot = { parc: rs.length, fustes: rs.reduce((s, r) => s + (r.q || 0), 0) };
+  $('#pKpis').innerHTML = [['Parcelas', tot.parc, `${lin.length} equipe(s)`], ['Parcelas por equipe/dia', fmtN(tot.parc / Math.max(1, equipeDias)), `${equipeDias} dia(s) de equipe`],
+    ['Tempo médio por parcela', hm(tempos.length ? tempos.reduce((s, x) => s + x, 0) / tempos.length : null), `${tempos.length} parcela(s) com tempo`], ['Fustes medidos', tot.fustes.toLocaleString('pt-BR'), fmtN(tot.fustes / Math.max(1, equipeDias), 0) + ' por equipe/dia']]
+    .map(([n, v, s]) => `<div class="kpi"><b>${v}</b><span>${n} · ${s}</span></div>`).join('');
+  const maxPd = Math.max(...lin.map(o => o.pd), 1);
+  $('#pTab').innerHTML = `<thead><tr><th>Equipe</th><th class="r">Parcelas</th><th class="r">Dias</th><th>Parcelas/dia</th><th class="r">Fustes</th><th class="r">Fustes/dia</th><th class="r">Alturas</th><th class="r">Tempo médio/parcela</th><th>Última coleta</th></tr></thead><tbody>` +
+    lin.map(o => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${cor(o.e)};margin-right:6px"></i>${esc(o.e)}</td><td class="r">${o.parc}</td><td class="r">${o.nd}</td><td><span class="rk" style="width:${Math.round(o.pd / maxPd * 120)}px"></span>${fmtN(o.pd)}</td><td class="r">${o.fustes}</td><td class="r">${fmtN(o.fd, 0)}</td><td class="r">${o.alturas}</td><td class="r">${hm(o.tm)}</td><td>${dBr(o.ult)}</td></tr>`).join('') + '</tbody>';
+  // por fazenda: recebidas x programadas
+  const pf = {};
+  rs.forEach(r => { const o = pf[r.p] = pf[r.p] || { f: r.f || r.p, n: 0, eq: new Set() }; o.n++; o.eq.add(r.e || '—'); });
+  $('#pFaz').innerHTML = `<thead><tr><th>Fazenda</th><th class="r">Recebidas</th><th class="r">Programadas</th><th>Andamento</th><th>Equipes</th></tr></thead><tbody>` +
+    Object.entries(pf).sort((a, b) => b[1].n - a[1].n).map(([id, o]) => { const pg = TRAB.itens.filter(i => i.p === id).length; return `<tr><td>${esc(o.f)}</td><td class="r">${o.n}</td><td class="r">${pg || '–'}</td><td>${pg ? barra(Math.min(o.n, pg), pg) + ' ' + pct(Math.min(o.n, pg), pg) : 'fora da programação'}</td><td>${esc([...o.eq].join(', '))}</td></tr>`; }).join('') + '</tbody>';
+  // gráfico: parcelas por dia, empilhado por equipe
+  const dias = [...new Set(rs.map(diaDe).filter(Boolean))].sort();
+  const mat = dias.map(d => { const o = {}; rs.filter(r => diaDe(r) === d).forEach(r => { const e = r.e || '—'; o[e] = (o[e] || 0) + 1; }); return o; });
+  const eqDia = [...new Set(rs.map(r => r.e || '—'))].sort();
+  $('#pLeg').innerHTML = eqDia.map(e => `<span><i style="background:${cor(e)}"></i>${esc(e)}</span>`).join('');
+  const svg = $('#pSvg');
+  const draw = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !dias.length) { svg.innerHTML = ''; return; }
+    const ml = 34, mb = 26, mt = 10, mr = 8, iw = W - ml - mr, ih = H - mt - mb;
+    const mx = Math.max(1, ...mat.map(o => Object.values(o).reduce((s, x) => s + x, 0)));
+    const passo = mx <= 5 ? 1 : mx <= 12 ? 2 : mx <= 30 ? 5 : 10, top = Math.ceil(mx / passo) * passo;
+    const bw = iw / dias.length, y = v => mt + ih - v / top * ih;
+    let g = '';
+    for (let v = 0; v <= top; v += passo) g += `<line x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}" stroke="#d7ddd3"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#55635a">${v}</text>`;
+    const cada = Math.max(1, Math.ceil(dias.length / Math.max(1, Math.floor(iw / 44))));
+    dias.forEach((d, i) => {
+      let acc = 0; const x = ml + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
+      eqDia.forEach(e => { const v = mat[i][e] || 0; if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${cor(e)}"><title>${esc(dBr(d))} · ${esc(e)}: ${v} parcela(s)</title></rect>`; acc += v; });
+      if (i % cada === 0) g += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#55635a">${d.slice(8, 10)}/${d.slice(5, 7)}</text>`;
+    });
+    svg.innerHTML = g;
+  };
+  draw();
+  if (!produtividade.ro) { produtividade.ro = new ResizeObserver(() => { if (abaAtual === 'prod') produtividade(); }); produtividade.ro.observe($('#pFig')); }
+}
+['#pDe', '#pAte', '#pEq', '#pFz'].forEach(s => $(s).addEventListener('change', produtividade));
+$('#pXls').onclick = () => {
+  const rs = dadosProd();
+  const lin = rs.map(r => ({ Equipe: r.e, Fazenda: r.f || r.p, CD_FAZENDA: r.p, Talhao: r.c, Parcela: r.n, Tipo: r.t, Inicio: r.di, Final: r.df, Minutos: minutos(r.di, r.df) != null ? Math.round(minutos(r.di, r.df)) : null, Covas: r.cv, Fustes: r.q, Alturas: r.h, Falhas: r.fa, Arquivo: r.a }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lin.length ? lin : [{ aviso: 'sem dados no filtro' }]), 'Parcelas');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); a.download = `produtividade_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+};
+
 // ---------- retornos das equipes (Excel exportado pelo app) ----------
 async function lerRetornos(files) {
   const lidas = new Map(), avisos = [];
@@ -271,7 +386,7 @@ async function lerRetornos(files) {
         const l = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
         if (!l.length) continue;
         const cab = l[0].map(norm), ix = k => cab.indexOf(k);
-        const iC = ix('cdtalhao'), iN = ix('nmparcela'), iT = ix('dctipoparcela'), iE = ix('cdequipe'), iF = ix('cdfazenda'), iD = ix('dtfinal'), iDi = ix('dtinicial');
+        const iC = ix('cdtalhao'), iN = ix('nmparcela'), iT = ix('dctipoparcela'), iE = ix('cdequipe'), iF = ix('cdfazenda'), iD = ix('dtfinal'), iDi = ix('dtinicial'), iH = ix('nmaltura'), iFi = ix('nmfila'), iCv = ix('nmcova'), iC1 = ix('cd01');
         if (iC < 0 || iN < 0) { avisos.push(`${f.name} / ${n}: não tem as colunas CD_TALHAO e NM_PARCELA.`); continue; }
         for (const r of l.slice(1)) {
           if (r[iC] == null || r[iN] == null) continue;
@@ -281,12 +396,15 @@ async function lerRetornos(files) {
           if (!['IPC', 'IFC', 'IFQ6', 'IFQ12', 'Auditoria'].includes(t)) { const cand = TRAB.itens.filter(i => i.c === c && i.n === nn); t = cand.length === 1 ? cand[0].t : (t || 'IPC'); }
           const k = c + '|' + nn + '|' + t, ant = lidas.get(k);
           const d = dataIso(r[iD] ?? r[iDi]);
-          if (ant) { ant.q++; continue; }
-          lidas.set(k, { c, n: nn, t, p: iF >= 0 ? String(r[iF] ?? '') : c.slice(0, 4), e: iE >= 0 ? String(r[iE] ?? '').trim() : '', d, q: 1, a: f.name, r: agora().slice(0, 10) });
+          const h = iH >= 0 && +r[iH] > 0 ? 1 : 0, cv = `${r[iFi]}/${r[iCv]}`, c1 = iC1 >= 0 ? String(r[iC1] ?? '').trim().toUpperCase() : '';
+          if (ant) { ant.q++; ant.h += h; ant._cv.add(cv); if (c1 === 'F') ant.fa++; continue; }
+          const pid = iF >= 0 ? String(r[iF] ?? '') : c.slice(0, 4), prog = TRAB.itens.find(i => i.c === c);
+          lidas.set(k, { c, n: nn, t, p: pid, f: prog ? prog.f : '', e: iE >= 0 ? String(r[iE] ?? '').trim() : '', d, di: dataHora(r[iDi]), df: dataHora(r[iD]), q: 1, h, fa: c1 === 'F' ? 1 : 0, _cv: new Set([cv]), a: f.name, r: agora().slice(0, 10) });
         }
       }
     } catch (e) { avisos.push(`${f.name}: ${e.message}`); }
   }
+  for (const r of lidas.values()) { r.cv = r._cv.size; delete r._cv; }
   let novas = 0, atual = 0, fora = 0;
   const idx = new Map(TRAB.recebidas.map((r, i) => [r.c + '|' + r.n + '|' + r.t, i]));
   for (const [k, r] of lidas) {
@@ -295,7 +413,7 @@ async function lerRetornos(files) {
   }
   if (lidas.size) alterado = true;
   $('#lidoR').innerHTML = `<div class="msg ${lidas.size ? 'ok' : 'err'}">${files.length} arquivo(s): <b>${lidas.size}</b> parcelas lidas · ${novas} novas · ${atual} já recebidas antes (atualizadas)${fora ? ` · ${fora} fora da programação` : ''}.${lidas.size ? '<br>Clique em <b>Publicar programação</b> para os celulares verem.' : ''}</div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 6).map(esc).join('<br>')}</div>` : '');
-  desenhar();
+  desenhar(); if (abaAtual === 'prod') produtividade();
 }
 const dropR = $('#dropR');
 dropR.onclick = () => $('#arqR').click();

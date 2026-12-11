@@ -28,6 +28,7 @@ Página só para o escritório: `admin.html` (ex.: https://diane-ruthes.github.i
 2. Confira a lista (mês → fazenda → talhão) e o mapa e clique em **Adicionar à programação**. Subir de novo o mesmo mês e tipo substitui o anterior.
 3. Clique em **Publicar programação** (precisa de um token do GitHub com permissão Contents: Read and write) ou baixe o `programacao.json` e suba no repositório.
 4. **Retornos:** arraste na página os Excel que as equipes enviaram. Ela mostra programadas, recebidas e pendentes por mês, fazenda, talhão e equipe (verde = recebida). Ao publicar, os celulares passam a mostrar essas parcelas em cinza (já medidas) e avisam antes de medir de novo.
+5. **Produtividade:** a aba "Produtividade das equipes" usa os retornos importados: parcelas por equipe/dia, tempo médio por parcela, fustes e alturas, gráfico de parcelas por dia, andamento por fazenda, com filtro de período, equipe e fazenda e exportação para Excel.
 
 Nos celulares: **Iniciar coleta** → equipe → mês → fazenda → toque no número da parcela. A parcela abre já com a seta até o ponto programado. Todas as equipes veem todas as parcelas.
 
