@@ -752,8 +752,8 @@ function aCovas(p) {
   if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => wake = null); }).catch(() => {});
   app.innerHTML = `<div class="pos">${['fila', 'cova', 'fuste'].map(k => `<div class="step"><span>${k[0].toUpperCase() + k.slice(1)}</span><div class="v"><button data-m="${k}" aria-label="menos">−</button><b id="v_${k}"></b><button data-p="${k}" aria-label="mais">+</button></div></div>`).join('')}</div>
     <div class="card"><p class="mut" id="modo" style="margin:0 0 8px;font-weight:700"></p><div class="grid2">
-      <label class="f num">${ehCap ? 'CAP (cm)' : 'DAP (cm)'}<input id="med" inputmode="decimal" autocomplete="off"></label>
-      <label class="f num">Altura (m)<input id="alt" inputmode="decimal" autocomplete="off"></label></div>
+      <label class="f num">${ehCap ? 'CAP (cm)' : 'DAP (cm)'}<input id="med" inputmode="${S.params.autoDec !== false ? 'numeric' : 'decimal'}" autocomplete="off" enterkeyhint="next"></label>
+      <label class="f num">Altura (m)<input id="alt" inputmode="${S.params.autoDec !== false ? 'numeric' : 'decimal'}" autocomplete="off" enterkeyhint="done"></label></div>
       <p class="mut" id="conv" style="margin:6px 0 0"></p><div id="avisos"></div>
       <button class="btn pri w" id="salvar" style="min-height:64px;font-size:20px;margin-top:10px">Salvar e próxima cova</button>
       <div class="grid3" style="margin-top:8px"><button class="btn sm" id="fuste">+ Fuste</button><button class="btn sm" id="fila">Nova fila</button><button class="btn sm" id="sair" hidden>Sair da edição</button><button class="btn sm dan" id="cancel" hidden>Excluir</button></div>
@@ -803,7 +803,8 @@ function aCovas(p) {
   };
   function carregarEdicao(c, focoAlt) {
     edita = c.id; pos = { fila: c.fila, cova: c.cova, fuste: c.fuste };
-    med.value = (ehCap ? c.cap : c.dap) ?? ''; alt.value = c.altura ?? ''; $('#nota').value = c.nota || '';
+    const f1 = v => v == null ? '' : (S.params.autoDec !== false ? Number(v).toFixed(1) : String(v));
+    med.value = f1(ehCap ? c.cap : c.dap); alt.value = f1(c.altura); $('#nota').value = c.nota || '';
     cods = codsDe(c); if (!cods.length) cods = ['N'];
     modoEdicao(true); pintaPos(); pintaChips(); pintaTabela();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -887,7 +888,16 @@ function aCovas(p) {
     limpar();
     const el = $('#pend'); if (!el.hidden) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
-  med.oninput = alt.oninput = validar;
+  // ponto automático: o usuário digita só números e o app coloca uma casa decimal (455 → 45.5)
+  const autoPonto = el => {
+    if (S.params.autoDec === false) return;
+    const d = el.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    el.value = !d ? '' : d.length === 1 ? '0.' + d : d.slice(0, -1) + '.' + d.slice(-1);
+  };
+  // ao tocar no campo, seleciona tudo: o número digitado substitui o anterior
+  med.onfocus = alt.onfocus = e => setTimeout(() => { try { e.target.select(); } catch (er) {} }, 0);
+  med.oninput = () => { autoPonto(med); validar(); };
+  alt.oninput = () => { autoPonto(alt); validar(); };
   med.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (edita) salvarCova(); else alt.focus(); } };
   alt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); salvarCova(); } };
   edita = null; limpar(pos);
@@ -1034,13 +1044,15 @@ function vMenu() {
       <label class="f">Área padrão (m²)<input id="areaPadrao" inputmode="decimal" value="${esc(P.areaPadrao)}"></label>
       <label class="f">Inventário (nome do arquivo)<input id="inventario" value="${esc(P.inventario)}"></label>
       <label class="f" style="grid-column:1/-1">E-mail para enviar os dados<input id="email" type="email" inputmode="email" value="${esc(P.email || '')}" placeholder="${esc((PROG && PROG.email) || 'nome@empresa.com.br')}"></label>
-      <label class="f">DAP mínimo (cm)<input id="dapMin" inputmode="decimal" value="${esc(P.dapMin)}"></label></div></div>
+      <label class="f">DAP mínimo (cm)<input id="dapMin" inputmode="decimal" value="${esc(P.dapMin)}"></label>
+      <label class="f">Ponto automático no CAP e altura<select id="autoDec"><option value="1" ${P.autoDec !== false ? 'selected' : ''}>Ligado (455 → 45.5)</option><option value="0" ${P.autoDec === false ? 'selected' : ''}>Desligado (digitar o ponto)</option></select></label></div></div>
     <div class="card"><div class="grid2"><button class="btn" id="rs">Restaurar backup</button><button class="btn dan" id="lp">Limpar dados…</button></div>
       <p class="mut" id="arm" style="margin-bottom:0">Os dados da coleta ficam só neste aparelho. Exporte e faça backup ao fim de cada dia.</p></div>`;
   app.onchange = e => {
     const id = e.target.id, v = e.target.value;
     if (['coletor', 'capdap', 'inventario'].includes(id)) P[id] = v.trim() || P[id];
     else if (id === 'email') P.email = v.trim();
+    else if (id === 'autoDec') P.autoDec = v === '1';
     else if (['dapMin', 'alturasMedir', 'dominantes', 'areaPadrao'].includes(id)) P[id] = num(v) ?? P[id];
     else return;
     salvar(); toast('Parâmetros salvos');
