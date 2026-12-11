@@ -148,7 +148,7 @@ async function sincronizar(avisar) {
     dbPut('listas', LS);
     try {
       const t = await buscarTxt('programacao.json'), h = hashTxt(t);
-      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
+      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '' }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
     } catch (e) {}
   } finally { sincronizando = false; }
   if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p) render(); }
@@ -254,6 +254,7 @@ function vEquipe() {
 const assinatura = p => hashTxt(JSON.stringify([p.nm, p.tipo, p.equipe, p.areaM2, p.larg, p.comp, p.decLar, p.lat, p.lon, p.dtIni, p.dtFim, p.status, covasDe(p.id).map(c => [c.fila, c.cova, c.fuste, c.cap, c.dap, c.altura, c.cod1, c.cod2, c.cod3, c.nota])]));
 // novo = nunca enviada · alterado = mudou depois do último envio · enviado = nada novo
 const estadoEnvio = p => !p.envSig ? 'novo' : p.envSig !== assinatura(p) ? 'alterado' : 'enviado';
+const emailDestino = () => (S.params.email || (PROG && PROG.email) || '').trim();
 const aEnviar = () => S.parcelas.filter(p => covasDe(p.id).length && estadoEnvio(p) !== 'enviado');
 function vEnviar() {
   topo('Enviar dados', 'Somente o que ainda não foi enviado', true);
@@ -275,8 +276,9 @@ function vEnviar() {
           <div class="mut">${nv.length ? `<b style="color:var(--acc2)">${nv.length} nova(s)</b>: ${nv.map(rot).join(', ')}<br>` : ''}${al.length ? `<b style="color:var(--acc2)">${al.length} alterada(s) após envio</b>: ${al.map(rot).join(', ')}<br>` : ''}${ok.length ? `${ok.length} já enviada(s) · não vão de novo` : ''}</div>
           ${ab.length ? `<div class="alert">Ainda não finalizada(s): ${ab.map(rot).join(', ')}</div>` : ''}</div></div></div>`;
       }).join('')}
-      ${nSel ? `<button class="btn pri w" id="env" style="min-height:64px;font-size:20px">Enviar ${nSel} parcela(s)</button>
-        <button class="btn w" id="bx" style="margin-top:10px">Só baixar os arquivos no celular</button>` : '<div class="card" style="text-align:center"><b style="color:var(--ok)">✓ Tudo já foi enviado</b><p class="mut" style="margin:4px 0 0">Quando houver coleta nova ou alteração, ela aparece aqui.</p></div>'}
+      ${nSel ? `<button class="btn pri w" id="email" style="min-height:64px;font-size:20px">Enviar ${nSel} parcela(s) por e-mail</button>
+        <p class="mut" style="margin:6px 2px 0">Para: <b>${esc(emailDestino() || 'defina o e-mail em Configurações')}</b></p>
+        <div class="grid2" style="margin-top:10px"><button class="btn" id="env">WhatsApp / outros</button><button class="btn" id="bx">Só baixar</button></div>` : '<div class="card" style="text-align:center"><b style="color:var(--ok)">✓ Tudo já foi enviado</b><p class="mut" style="margin:4px 0 0">Quando houver coleta nova ou alteração, ela aparece aqui.</p></div>'}
       ${S.envios.length ? `<div class="card" style="margin-top:14px;padding:0"><h2 style="padding:12px 14px 0">Envios anteriores</h2><ul class="list">${S.envios.slice().reverse().slice(0, 30).map(e => `<li class="it" style="cursor:default"><div class="t"><b>${esc(e.data.slice(8, 10) + '/' + e.data.slice(5, 7) + ' às ' + e.data.slice(11))}</b><span class="mut">${e.ps.length} parcela(s) · ${esc(e.fz.map(nomeProj).join(', '))}</span></div><button class="btn sm" data-re="${esc(e.id)}">Reenviar</button></li>`).join('')}</ul></div>` : ''}`;
   };
   desenhar();
@@ -300,22 +302,46 @@ function vEnviar() {
     if (S.envios.length > 60) S.envios = S.envios.slice(-60);
     salvar(); pend.clear(); aEnviar().forEach(p => pend.add(p.id));
   };
+  // depois de baixar os arquivos, pergunta se o envio foi feito para só então marcar como enviado
+  const confirmarEnvio = (lst, reenvio, comoEnviar) => {
+    const d = $('#dlg');
+    d.innerHTML = `<h2 style="margin-top:0">Arquivos salvos no celular</h2><p>${comoEnviar}</p>
+      <ul style="padding-left:20px">${lst.map(x => `<li><b>${esc(x.f.name)}</b></li>`).join('')}</ul>
+      <p class="mut">Eles ficam na pasta <b>Downloads</b> (Arquivos → Downloads).</p>
+      <div style="display:grid;gap:8px"><button class="btn pri" data-r="1">Já enviei, marcar como enviado</button><button class="btn" data-r="0">Ainda não</button></div>`;
+    d.onclick = e => { const r = e.target.closest('[data-r]'); if (!r) return; d.close(); if (r.dataset.r === '1') { registrar(lst, reenvio); toast(reenvio ? 'Reenvio registrado ✓' : 'Envio registrado ✓'); desenhar(); } };
+    d.showModal();
+  };
+  const assunto = lst => `Inventário ${hoje().split('-').reverse().join('/')} – ${S.params.equipe || 'equipe'} – ${[...new Set(lst.map(x => nomeProj(x.fz)))].join(', ')}`;
+  const enviarEmail = (lst, reenvio) => {
+    if (!lst.length) return toast('Nada para enviar.');
+    const para = emailDestino();
+    lst.forEach(x => baixar(x.f, x.f.name));
+    const corpo = `Segue a coleta de inventário.\n\nEquipe: ${S.params.equipe || ''}\nColetor: ${S.params.coletor}\n\n` + lst.map(x => `${x.f.name}: ${x.ps.length} parcela(s) – ${x.ps.map(p => (p.tal.talhao || p.chave) + ' P' + p.nm).join(', ')}`).join('\n') + '\n\n(Arquivos anexados.)';
+    const a = document.createElement('a');
+    a.href = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(assunto(lst))}&body=${encodeURIComponent(corpo)}`;
+    document.body.appendChild(a); setTimeout(() => { a.click(); a.remove(); }, 400);
+    setTimeout(() => confirmarEnvio(lst, reenvio, `O e-mail ${para ? 'para <b>' + esc(para) + '</b> ' : ''}já está pronto com assunto e texto. Toque no clipe (anexar), escolha <b>Downloads</b> e anexe:`), 900);
+  };
   const compartilharArquivos = async (lst, reenvio) => {
     if (!lst.length) return toast('Nada para enviar.');
     const files = lst.map(x => x.f);
     try {
       if (navigator.canShare && navigator.canShare({ files })) {
-        await navigator.share({ files, title: 'Inventário ' + hoje(), text: `Inventário – coletor ${S.params.coletor} – ${S.params.equipe || ''}` });
-        registrar(lst, reenvio); toast(reenvio ? 'Reenviado ✓' : 'Dados enviados ✓');
-      } else { files.forEach(f => baixar(f, f.name)); registrar(lst, reenvio); toast('Este celular não permite compartilhar: arquivos baixados na pasta Downloads'); }
-      desenhar();
-    } catch (err) { if (err && err.name !== 'AbortError') toast('Envio cancelado: ' + err.message); }
+        await navigator.share({ files, title: assunto(lst) });
+        registrar(lst, reenvio); toast(reenvio ? 'Reenviado ✓' : 'Dados enviados ✓'); desenhar(); return;
+      }
+    } catch (err) { if (err && err.name === 'AbortError') return; }
+    // o Chrome no Android não compartilha planilhas .xlsx direto: salva e orienta
+    files.forEach(f => baixar(f, f.name));
+    confirmarEnvio(lst, reenvio, 'Este celular não deixa compartilhar planilhas direto. Abra o WhatsApp (ou outro app), toque no clipe → <b>Documento</b> e escolha:');
   };
   app.onclick = e => {
     const c = e.target.closest('[data-s]'), re = e.target.closest('[data-re]');
-    if (re) { const ev = S.envios.find(x => x.id === re.dataset.re); if (ev) compartilharArquivos(montar(ev.ps), true); return; }
+    if (re) { const ev = S.envios.find(x => x.id === re.dataset.re); if (ev) enviarEmail(montar(ev.ps), true); return; }
     if (c && c.dataset.s) { const id = c.dataset.s; sel.has(id) ? sel.delete(id) : sel.add(id); desenhar(); return; }
     const ids = () => comDados.filter(p => sel.has(p.projId) && pend.has(p.id)).map(p => p.id);
+    if (e.target.closest('#email')) { if (!emailDestino()) { toast('Defina o e-mail de destino em Configurações'); return ir('#menu'); } enviarEmail(montar(ids()), false); }
     if (e.target.closest('#env')) compartilharArquivos(montar(ids()), false);
     if (e.target.closest('#bx')) { montar(ids()).forEach(x => baixar(x.f, x.f.name)); toast('Arquivos baixados na pasta Downloads (não conta como enviado)'); }
   };
@@ -1007,12 +1033,14 @@ function vMenu() {
       <label class="f">Dominantes<input id="dominantes" inputmode="numeric" value="${esc(P.dominantes)}"></label>
       <label class="f">Área padrão (m²)<input id="areaPadrao" inputmode="decimal" value="${esc(P.areaPadrao)}"></label>
       <label class="f">Inventário (nome do arquivo)<input id="inventario" value="${esc(P.inventario)}"></label>
+      <label class="f" style="grid-column:1/-1">E-mail para enviar os dados<input id="email" type="email" inputmode="email" value="${esc(P.email || '')}" placeholder="${esc((PROG && PROG.email) || 'nome@empresa.com.br')}"></label>
       <label class="f">DAP mínimo (cm)<input id="dapMin" inputmode="decimal" value="${esc(P.dapMin)}"></label></div></div>
     <div class="card"><div class="grid2"><button class="btn" id="rs">Restaurar backup</button><button class="btn dan" id="lp">Limpar dados…</button></div>
       <p class="mut" id="arm" style="margin-bottom:0">Os dados da coleta ficam só neste aparelho. Exporte e faça backup ao fim de cada dia.</p></div>`;
   app.onchange = e => {
     const id = e.target.id, v = e.target.value;
     if (['coletor', 'capdap', 'inventario'].includes(id)) P[id] = v.trim() || P[id];
+    else if (id === 'email') P.email = v.trim();
     else if (['dapMin', 'alturasMedir', 'dominantes', 'areaPadrao'].includes(id)) P[id] = num(v) ?? P[id];
     else return;
     salvar(); toast('Parâmetros salvos');

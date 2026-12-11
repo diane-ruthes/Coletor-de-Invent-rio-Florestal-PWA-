@@ -84,6 +84,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   </div>
   <div class="card"><h2><span class="n">3</span>Publicar para as equipes</h2>
     <p class="mut" style="margin-top:0">Publica o arquivo <code>programacao.json</code> no repositório. Os celulares recebem a programação na próxima vez que abrirem o app com internet.</p>
+    <label class="f">E-mail que recebe os dados das equipes<input id="emailEq" type="email" placeholder="nome@empresa.com.br"></label>
     <label class="f">Repositório<input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"></label>
     <label class="f">Token do GitHub<input id="token" type="password" placeholder="github_pat_…" autocomplete="off"></label>
     <label class="mut" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px"><input type="checkbox" id="lembrar" checked> Lembrar o token neste computador</label>
@@ -311,7 +312,8 @@ $('#lista').addEventListener('click', e => {
 function confirmarTexto(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
 
 // ---------- publicar ----------
-const json = () => JSON.stringify({ atualizado: agora(), itens: TRAB.itens.map(({ novo, ...i }) => i), recebidas: TRAB.recebidas });
+const json = () => JSON.stringify({ atualizado: agora(), email: $('#emailEq').value.trim(), itens: TRAB.itens.map(({ novo, ...i }) => i), recebidas: TRAB.recebidas });
+$('#emailEq').oninput = () => { alterado = true; $('#pub').disabled = false; };
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
@@ -350,7 +352,7 @@ function toastFuso() { if (NOVOS.length) $('#lido').insertAdjacentHTML('beforeen
 // ---------- início: carrega a programação publicada ----------
 try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_repo'); if (t) $('#token').value = t; if (r) $('#repo').value = r; } catch (e) {}
 fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
-  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice() }; }
+  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice() }; $('#emailEq').value = d.email || ''; }
   infoPub(); desenhar();
 });
 }
