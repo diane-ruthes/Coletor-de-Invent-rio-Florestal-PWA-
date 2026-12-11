@@ -32,7 +32,7 @@ Página só para o escritório: `admin.html` (ex.: https://diane-ruthes.github.i
 Nos celulares: **Iniciar coleta** → equipe → mês → fazenda → toque no número da parcela. A parcela abre já com a seta até o ponto programado. Todas as equipes veem todas as parcelas.
 
 ## Uso no campo
-- **Menu inicial:** ao abrir o app aparecem **Iniciar coleta** (pergunta a equipe, que fica automática nas parcelas) e **Enviar dados** (gera um Excel por fazenda e abre o envio por WhatsApp, e-mail ou Drive).
+- **Menu inicial:** ao abrir o app aparecem **Iniciar coleta** (pergunta a equipe, que fica automática nas parcelas) e **Enviar dados** (gera um Excel por fazenda e abre o envio por WhatsApp, e-mail ou Drive). Só vão as parcelas novas ou alteradas desde o último envio; o que já foi enviado em outro dia não é reenviado. A lista "Envios anteriores" permite reenviar um envio, se precisar.
 - **Escolher a área:** busque a fazenda pelo nome ou código (ou a chave do talhão, ex.: 6196005-01) → toque no talhão → **+ Nova parcela** (número, equipe e tipo: IPC, IFC, IFQ6, IFQ12 ou Auditoria).
 - **Dados:** área (400 m² por padrão), Dec. largura e GPS.
 - **Covas:** depois de salvar, a cova avança e a "Nova fila" continua a numeração das covas. Ao corrigir ou medir a altura de uma cova, Enter/Salvar leva para a próxima cova da sequência da fila. **Finalizar CAPs e identificar dominantes** marca os 4 maiores CAPs como D e lista as alturas pendentes (dominantes e quebradas), que podem ser medidas em qualquer ordem.

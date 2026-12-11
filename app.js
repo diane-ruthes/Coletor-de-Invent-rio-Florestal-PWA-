@@ -65,6 +65,7 @@ async function carregar() {
     if (!dado.v || dado.v < 3) migrarV3(dado);
     S.parcelas.forEach(p => { if (!TIPOS.includes(p.tipo)) p.tipo = 'IPC'; });
     if (!TIPOS.includes(S.params.tipo)) S.params.tipo = 'IPC';
+    S.parcelas.forEach(p => { if (p.enviado && !p.envSig) p.envSig = assinatura(p); });
   }
   CAD = await dbGet('cadastro');
   PROG = await dbGet('prog');
@@ -219,7 +220,7 @@ function render() {
 function vHome() {
   topo('Inventário florestal', `Coletor ${S.params.coletor}${S.params.equipe ? ' · Equipe ' + S.params.equipe : ''}`);
   const comDados = S.parcelas.filter(p => covasDe(p.id).length);
-  const naoEnv = comDados.filter(p => !p.enviado);
+  const naoEnv = aEnviar();
   const abertas = S.parcelas.filter(p => p.status !== 'F');
   app.innerHTML = `<div style="display:grid;gap:14px;margin-top:8px">
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
@@ -249,40 +250,74 @@ function vEquipe() {
   app.onclick = e => { const li = e.target.closest('[data-e]'); if (li) escolher(li.dataset.e); };
   $('#ok').onclick = () => { const v = $('#outro').value.trim().toUpperCase(); if (v) escolher(v); else toast('Digite o nome'); };
 }
+// ---------- controle de envio: cada parcela guarda a "assinatura" do que foi enviado ----------
+const assinatura = p => hashTxt(JSON.stringify([p.nm, p.tipo, p.equipe, p.areaM2, p.larg, p.comp, p.decLar, p.lat, p.lon, p.dtIni, p.dtFim, p.status, covasDe(p.id).map(c => [c.fila, c.cova, c.fuste, c.cap, c.dap, c.altura, c.cod1, c.cod2, c.cod3, c.nota])]));
+// novo = nunca enviada · alterado = mudou depois do último envio · enviado = nada novo
+const estadoEnvio = p => !p.envSig ? 'novo' : p.envSig !== assinatura(p) ? 'alterado' : 'enviado';
+const aEnviar = () => S.parcelas.filter(p => covasDe(p.id).length && estadoEnvio(p) !== 'enviado');
 function vEnviar() {
-  topo('Enviar dados', 'Excel por fazenda, no modelo da planilha', true);
+  topo('Enviar dados', 'Somente o que ainda não foi enviado', true);
+  S.envios = S.envios || [];
   const comDados = S.parcelas.filter(p => covasDe(p.id).length);
   if (!comDados.length) { app.innerHTML = '<div class="card empty"><h2>Nenhuma coleta para enviar</h2><p class="mut">As parcelas com covas lançadas aparecem aqui.</p></div>'; return; }
+  const pend = new Set(aEnviar().map(p => p.id));
   const fazs = [...new Set(comDados.map(p => p.projId))];
-  const sel = new Set(fazs.filter(id => comDados.some(p => p.projId === id && !p.enviado)));
-  if (!sel.size) fazs.forEach(id => sel.add(id));
+  const sel = new Set(fazs.filter(id => comDados.some(p => p.projId === id && pend.has(p.id))));
+  const rot = p => esc((p.tal.talhao || p.chave) + ' P' + p.nm);
   const desenhar = () => {
-    app.innerHTML = `<p class="mut" style="margin-top:0">Escolha as fazendas e toque em Enviar. O celular abre as opções de envio (WhatsApp, e-mail, Drive…) com um Excel por fazenda.</p>
+    const nSel = comDados.filter(p => sel.has(p.projId) && pend.has(p.id)).length;
+    app.innerHTML = `<p class="mut" style="margin-top:0">Vão no envio só as parcelas <b>novas</b> ou <b>alteradas</b> desde o último envio. O que já foi enviado em dias anteriores não vai de novo.</p>
       ${fazs.map(id => {
-        const ps = comDados.filter(p => p.projId === id), ne = ps.filter(p => !p.enviado), ab = ps.filter(p => p.status !== 'F');
-        return `<div class="card sel ${sel.has(id) ? 'on' : ''}" data-s="${esc(id)}"><div class="row"><span class="ck">${sel.has(id) ? '✓' : ''}</span><div style="flex:1"><b>${esc(nomeProj(id))}</b><div class="mut">${ps.length} parcelas · ${ps.reduce((s, p) => s + covasDe(p.id).length, 0)} fustes · ${ne.length ? ne.length + ' não enviada(s)' : 'já enviada'}</div>
-          ${ab.length ? `<div class="alert">Não concluída(s): ${ab.map(p => esc((p.tal.talhao || p.chave) + ' P' + p.nm)).join(', ')}</div>` : ''}</div></div></div>`;
+        const ps = comDados.filter(p => p.projId === id), nv = ps.filter(p => estadoEnvio(p) === 'novo'), al = ps.filter(p => estadoEnvio(p) === 'alterado'), ok = ps.filter(p => estadoEnvio(p) === 'enviado');
+        const ab = ps.filter(p => pend.has(p.id) && p.status !== 'F');
+        const temPend = nv.length + al.length;
+        return `<div class="card sel ${sel.has(id) ? 'on' : ''} ${temPend ? '' : 'ok'}" data-s="${temPend ? esc(id) : ''}"><div class="row" style="align-items:flex-start"><span class="ck">${sel.has(id) ? '✓' : ''}</span><div style="flex:1"><b>${esc(nomeProj(id))}</b>
+          <div class="mut">${nv.length ? `<b style="color:var(--acc2)">${nv.length} nova(s)</b>: ${nv.map(rot).join(', ')}<br>` : ''}${al.length ? `<b style="color:var(--acc2)">${al.length} alterada(s) após envio</b>: ${al.map(rot).join(', ')}<br>` : ''}${ok.length ? `${ok.length} já enviada(s) · não vão de novo` : ''}</div>
+          ${ab.length ? `<div class="alert">Ainda não finalizada(s): ${ab.map(rot).join(', ')}</div>` : ''}</div></div></div>`;
       }).join('')}
-      <button class="btn pri w" id="env" style="min-height:64px;font-size:20px">Enviar ${sel.size} fazenda(s)</button>
-      <button class="btn w" id="bx" style="margin-top:10px">Só baixar os arquivos no celular</button>`;
+      ${nSel ? `<button class="btn pri w" id="env" style="min-height:64px;font-size:20px">Enviar ${nSel} parcela(s)</button>
+        <button class="btn w" id="bx" style="margin-top:10px">Só baixar os arquivos no celular</button>` : '<div class="card" style="text-align:center"><b style="color:var(--ok)">✓ Tudo já foi enviado</b><p class="mut" style="margin:4px 0 0">Quando houver coleta nova ou alteração, ela aparece aqui.</p></div>'}
+      ${S.envios.length ? `<div class="card" style="margin-top:14px;padding:0"><h2 style="padding:12px 14px 0">Envios anteriores</h2><ul class="list">${S.envios.slice().reverse().slice(0, 30).map(e => `<li class="it" style="cursor:default"><div class="t"><b>${esc(e.data.slice(8, 10) + '/' + e.data.slice(5, 7) + ' às ' + e.data.slice(11))}</b><span class="mut">${e.ps.length} parcela(s) · ${esc(e.fz.map(nomeProj).join(', '))}</span></div><button class="btn sm" data-re="${esc(e.id)}">Reenviar</button></li>`).join('')}</ul></div>` : ''}`;
   };
   desenhar();
-  const arquivos = () => [...sel].map(id => { const { aoa, ps } = linhasFazenda(id); return { f: new File([planilha(aoa)], nomeArquivo(id, ps), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), ps }; }).filter(x => x.ps.length);
-  const marcar = lst => { const t = agora(); lst.forEach(x => x.ps.forEach(p => p.enviado = t)); salvar(); };
-  app.onclick = async e => {
-    const c = e.target.closest('[data-s]');
-    if (c) { const id = c.dataset.s; sel.has(id) ? sel.delete(id) : sel.add(id); desenhar(); return; }
-    if (e.target.closest('#env')) {
-      if (!sel.size) return toast('Selecione ao menos uma fazenda');
-      const lst = arquivos(), files = lst.map(x => x.f);
-      try {
-        if (navigator.canShare && navigator.canShare({ files })) {
-          await navigator.share({ files, title: 'Inventário ' + hoje(), text: `Inventário – coletor ${S.params.coletor} – ${S.params.equipe || ''}` });
-          marcar(lst); toast('Dados enviados ✓'); desenhar();
-        } else { files.forEach(f => baixar(f, f.name)); marcar(lst); toast('Este celular não permite compartilhar: arquivos baixados na pasta Downloads'); desenhar(); }
-      } catch (err) { if (err && err.name !== 'AbortError') toast('Envio cancelado: ' + err.message); }
-    }
-    if (e.target.closest('#bx')) { if (!sel.size) return toast('Selecione ao menos uma fazenda'); arquivos().forEach(x => baixar(x.f, x.f.name)); toast('Arquivos baixados na pasta Downloads'); }
+  // monta um Excel por fazenda só com as parcelas pedidas
+  const nomesUsados = new Set(S.envios.filter(e => e.data.slice(0, 10) === hoje()).flatMap(e => e.arq || []));
+  const montar = ids => {
+    const porFaz = {};
+    ids.forEach(id => { const p = parcela(id); if (p && covasDe(p.id).length) (porFaz[p.projId] = porFaz[p.projId] || []).push(p.id); });
+    return Object.entries(porFaz).map(([fz, pids]) => {
+      const { aoa, ps } = linhasFazenda(fz, pids);
+      let nome = nomeArquivo(fz, ps), k = 2;
+      while (nomesUsados.has(nome)) nome = nomeArquivo(fz, ps).replace(/\.xlsx$/, `_${p2(k++)}.xlsx`);
+      nomesUsados.add(nome);
+      return { fz, ps, f: new File([planilha(aoa)], nome, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
+    });
+  };
+  const registrar = (lst, reenvio) => {
+    const t = agora();
+    lst.forEach(x => x.ps.forEach(p => { p.enviado = t; p.envSig = assinatura(p); }));
+    if (!reenvio) S.envios.push({ id: uid(), data: t, fz: lst.map(x => x.fz), ps: lst.flatMap(x => x.ps.map(p => p.id)), arq: lst.map(x => x.f.name) });
+    if (S.envios.length > 60) S.envios = S.envios.slice(-60);
+    salvar(); pend.clear(); aEnviar().forEach(p => pend.add(p.id));
+  };
+  const compartilharArquivos = async (lst, reenvio) => {
+    if (!lst.length) return toast('Nada para enviar.');
+    const files = lst.map(x => x.f);
+    try {
+      if (navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files, title: 'Inventário ' + hoje(), text: `Inventário – coletor ${S.params.coletor} – ${S.params.equipe || ''}` });
+        registrar(lst, reenvio); toast(reenvio ? 'Reenviado ✓' : 'Dados enviados ✓');
+      } else { files.forEach(f => baixar(f, f.name)); registrar(lst, reenvio); toast('Este celular não permite compartilhar: arquivos baixados na pasta Downloads'); }
+      desenhar();
+    } catch (err) { if (err && err.name !== 'AbortError') toast('Envio cancelado: ' + err.message); }
+  };
+  app.onclick = e => {
+    const c = e.target.closest('[data-s]'), re = e.target.closest('[data-re]');
+    if (re) { const ev = S.envios.find(x => x.id === re.dataset.re); if (ev) compartilharArquivos(montar(ev.ps), true); return; }
+    if (c && c.dataset.s) { const id = c.dataset.s; sel.has(id) ? sel.delete(id) : sel.add(id); desenhar(); return; }
+    const ids = () => comDados.filter(p => sel.has(p.projId) && pend.has(p.id)).map(p => p.id);
+    if (e.target.closest('#env')) compartilharArquivos(montar(ids()), false);
+    if (e.target.closest('#bx')) { montar(ids()).forEach(x => baixar(x.f, x.f.name)); toast('Arquivos baixados na pasta Downloads (não conta como enviado)'); }
   };
 }
 
@@ -896,8 +931,8 @@ function serialExcel(s) {
   return (Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) - Date.UTC(1899, 11, 30)) / 86400000;
 }
 const cel = v => v == null || v === '' ? null : typeof v === 'number' ? { t: 'n', v } : { t: 's', v: String(v) };
-function linhasFazenda(projId) {
-  const ps = S.parcelas.filter(p => p.projId === projId && covasDe(p.id).length).sort((a, b) => a.chave.localeCompare(b.chave) || a.nm - b.nm);
+function linhasFazenda(projId, soIds) {
+  const ps = S.parcelas.filter(p => p.projId === projId && covasDe(p.id).length && (!soIds || soIds.includes(p.id))).sort((a, b) => a.chave.localeCompare(b.chave) || a.nm - b.nm);
   const aoa = [COLS.map(c => ({ t: 's', v: c }))];
   const pid = /^\d+$/.test(projId) ? +projId : projId;
   for (const p of ps) {
