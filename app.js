@@ -194,6 +194,7 @@ function topo(t, sub, voltar) { $('#titulo').innerHTML = `${esc(t)}${sub ? `<sma
 
 let mapa = null, watchId = null, wake = null;
 function limparVista() {
+  $('#titulo').onclick = null;
   app.onclick = app.oninput = app.onchange = null;
   if (wake) { wake.release().catch(() => {}); wake = null; }
   if (mapa) { mapa.remove(); mapa = null; }
@@ -1030,9 +1031,14 @@ async function compartilhar() {
 // ---------- menu / parâmetros ----------
 function vMenu() {
   const P = S.params;
-  topo('Configurações', 'Coletor, exportação e cadastro', true);
+  topo('Configurações', '', true);
   const fazs = [...new Set(S.parcelas.filter(p => covasDe(p.id).length).map(p => p.projId))];
-  app.innerHTML = `<div class="card"><h2>Exportar Excel (modelo da planilha de inventário)</h2>
+  app.innerHTML = `<div class="card"><label class="f">E-mail para enviar os dados<input id="email" type="email" inputmode="email" value="${esc(P.email || '')}" placeholder="${esc((PROG && PROG.email) || 'nome@empresa.com.br')}"></label>
+      ${!P.email && PROG && PROG.email ? `<p class="mut" style="margin:6px 0 0">Em branco, usa o e-mail definido pelo escritório: ${esc(PROG.email)}</p>` : ''}</div>
+    <div class="card"><div class="grid2"><button class="btn" id="rs">Restaurar backup</button><button class="btn dan" id="lp">Limpar dados…</button></div>
+      <p class="mut" id="arm" style="margin-bottom:0">Os dados da coleta ficam só neste aparelho.</p></div>
+    <div id="avanc" hidden><p class="mut">Opções avançadas</p>
+    <div class="card"><h2>Exportar Excel (modelo da planilha de inventário)</h2>
       ${fazs.length ? `<div style="display:grid;gap:8px">${fazs.map(id => `<button class="btn g" data-x="${esc(id)}">${esc(nomeProj(id))}</button>`).join('')}</div>` : '<p class="mut" style="margin:0">Nenhuma coleta ainda.</p>'}
       <div class="grid2" style="margin-top:8px"><button class="btn" id="sh">Compartilhar último arquivo</button><button class="btn" id="bk">Backup (.json)</button></div></div>
     <div class="card"><h2>Cadastro, equipes e códigos</h2>
@@ -1048,11 +1054,12 @@ function vMenu() {
       <label class="f">Dominantes<input id="dominantes" inputmode="numeric" value="${esc(P.dominantes)}"></label>
       <label class="f">Área padrão (m²)<input id="areaPadrao" inputmode="decimal" value="${esc(P.areaPadrao)}"></label>
       <label class="f">Inventário (nome do arquivo)<input id="inventario" value="${esc(P.inventario)}"></label>
-      <label class="f" style="grid-column:1/-1">E-mail para enviar os dados<input id="email" type="email" inputmode="email" value="${esc(P.email || '')}" placeholder="${esc((PROG && PROG.email) || 'nome@empresa.com.br')}"></label>
       <label class="f">DAP mínimo (cm)<input id="dapMin" inputmode="decimal" value="${esc(P.dapMin)}"></label>
       <label class="f">Ponto automático no CAP e altura<select id="autoDec"><option value="1" ${P.autoDec !== false ? 'selected' : ''}>Ligado (455 → 45.5)</option><option value="0" ${P.autoDec === false ? 'selected' : ''}>Desligado (digitar o ponto)</option></select></label></div></div>
-    <div class="card"><div class="grid2"><button class="btn" id="rs">Restaurar backup</button><button class="btn dan" id="lp">Limpar dados…</button></div>
-      <p class="mut" id="arm" style="margin-bottom:0">Os dados da coleta ficam só neste aparelho. Exporte e faça backup ao fim de cada dia.</p></div>`;
+    </div>`;
+  // opções avançadas escondidas: tocar 5 vezes no título "Configurações"
+  let toques = 0, tT = null;
+  $('#titulo').onclick = () => { toques++; clearTimeout(tT); tT = setTimeout(() => toques = 0, 1500); if (toques >= 5) { toques = 0; const a = $('#avanc'); a.hidden = !a.hidden; toast(a.hidden ? 'Opções avançadas ocultas' : 'Opções avançadas'); } };
   app.onchange = e => {
     const id = e.target.id, v = e.target.value;
     if (['coletor', 'capdap', 'inventario'].includes(id)) P[id] = v.trim() || P[id];
