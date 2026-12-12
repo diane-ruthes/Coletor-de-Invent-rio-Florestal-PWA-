@@ -1035,7 +1035,8 @@ function vMenu() {
   const fazs = [...new Set(S.parcelas.filter(p => covasDe(p.id).length).map(p => p.projId))];
   app.innerHTML = `<div class="card"><label class="f">E-mail para enviar os dados<input id="email" type="email" inputmode="email" value="${esc(P.email || '')}" placeholder="${esc((PROG && PROG.email) || 'nome@empresa.com.br')}"></label>
       ${!P.email && PROG && PROG.email ? `<p class="mut" style="margin:6px 0 0">Em branco, usa o e-mail definido pelo escritório: ${esc(PROG.email)}</p>` : ''}</div>
-    <div class="card"><div class="grid2"><button class="btn" id="rs">Restaurar backup</button><button class="btn dan" id="lp">Limpar dados…</button></div>
+    <div class="card"><div class="grid2"><button class="btn g" id="bk2">Fazer backup</button><button class="btn" id="rs">Restaurar backup</button></div>
+      <button class="btn dan w" id="lp" style="margin-top:8px">Limpar dados…</button>
       <p class="mut" id="arm" style="margin-bottom:0">Os dados da coleta ficam só neste aparelho.</p></div>
     <div id="avanc" hidden><p class="mut">Opções avançadas</p>
     <div class="card"><h2>Exportar Excel (modelo da planilha de inventário)</h2>
@@ -1071,7 +1072,7 @@ function vMenu() {
   };
   app.onclick = e => { const x = e.target.closest('[data-x]'); if (x) exportarFazenda(x.dataset.x); };
   $('#sh').onclick = compartilhar;
-  $('#bk').onclick = () => baixar(JSON.stringify(S), `backup_inventario_${hoje()}.json`, 'application/json');
+  $('#bk').onclick = $('#bk2').onclick = () => { baixar(JSON.stringify(S), `backup_inventario_${hoje()}.json`, 'application/json'); toast('Backup salvo na pasta Downloads'); };
   $('#sync').onclick = () => sincronizar(true);
   $('#imp').onclick = () => escolherArquivo('cadastro');
   $('#rs').onclick = () => escolherArquivo('backup');
