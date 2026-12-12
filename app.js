@@ -31,7 +31,8 @@ const CODIGOS_PADRAO = [
   ['Y', 'Anomalia', 1], ['W', 'TO-', 1]
 ].map(([cd, dc, ex]) => ({ cd, dc, exigeDap: !!ex }));
 const TIPOS = ['IPC', 'IFC', 'IFQ6', 'IFQ12', 'Auditoria'];
-const NAO_DOMINANTE = ['A', 'F', 'H', 'M', 'O', 'Q', 'S', 'V'];
+// dominante só pode ser árvore normal (sem nenhum outro código além de N)
+const ehNormal = c => [c.cod1, c.cod2, c.cod3].filter(Boolean).every(x => x === 'N');
 
 // ---------- estado e armazenamento (IndexedDB, reserva em localStorage) ----------
 const NOVO = () => ({
@@ -740,6 +741,8 @@ function pendencias(p) {
   if (a.norm < P.alturasMedir) out.push(`Alturas normais (sem código): ${a.norm} de ${P.alturasMedir}`);
   if (a.dom < P.dominantes) out.push(`Dominantes identificados: ${a.dom} de ${P.dominantes}`);
   if (a.domSem.length) out.push(`Dominantes sem altura: ${a.domSem.map(rotulo).join(', ')}`);
+  const domErr = l.filter(c => codsDe(c).includes('D') && codsDe(c).some(x => x !== 'D' && x !== 'N'));
+  if (domErr.length) out.push(`Dominante com outro código (só árvore normal pode ser dominante): ${domErr.map(rotulo).join(', ')}`);
   if (a.quebSem.length) out.push(`Quebradas sem altura: ${a.quebSem.map(rotulo).join(', ')}`);
   return out;
 }
@@ -844,6 +847,8 @@ function aCovas(p) {
     else if (ch) {
       const c = ch.dataset.c;
       if (cods.includes(c)) cods = cods.filter(x => x !== c);
+      else if (c === 'D' && cods.some(x => x !== 'N')) toast('Dominante só pode ser árvore normal (sem outro código).');
+      else if (c !== 'N' && cods.includes('D')) toast('Árvore dominante não pode ter outro código. Tire o D primeiro.');
       else { if (c === 'N') cods = []; else cods = cods.filter(x => x !== 'N'); if (cods.length < 3) cods.push(c); else toast('Máximo de 3 códigos'); }
       pintaChips();
     } else if (tr) { const c = lista.find(x => x.id === tr.dataset.id); if (c) carregarEdicao(c); }
@@ -876,7 +881,7 @@ function aCovas(p) {
   };
   $('#idDom').onclick = async () => {
     const n = S.params.dominantes;
-    const eleg = lista.filter(c => c.dap > 0 && !codsDe(c).some(x => NAO_DOMINANTE.includes(x))).sort((a, b) => b.dap - a.dap);
+    const eleg = lista.filter(c => c.dap > 0 && (ehNormal(c) || codsDe(c).every(x => x === 'D' || x === 'N'))).sort((a, b) => b.dap - a.dap);
     if (!eleg.length) return toast('Nenhuma árvore apta a dominante.');
     const sel = eleg.slice(0, n);
     if (lista.some(c => codsDe(c).includes('D')) && !(await confirmar(`Remarcar os ${n} dominantes pelos maiores ${ehCap ? 'CAPs' : 'DAPs'}? As marcações D atuais serão substituídas.`, 'Remarcar'))) return;
