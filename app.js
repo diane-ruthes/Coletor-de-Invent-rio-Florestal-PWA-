@@ -149,7 +149,7 @@ async function sincronizar(avisar) {
     dbPut('listas', LS);
     try {
       const t = await buscarTxt('programacao.json'), h = hashTxt(t);
-      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '' }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
+      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '', lotes: d.lotes || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
     } catch (e) {}
   } finally { sincronizando = false; }
   if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p) render(); }
@@ -364,11 +364,14 @@ function vColeta() {
   topo('Programação', `Equipe ${S.params.equipe}`, true);
   const itens = PROG ? PROG.itens : [];
   const meses = {};
-  itens.forEach(it => { (meses[it.m] = meses[it.m] || []).push(it); });
+  // um cartão por mês e tipo (IPC e IFC ficam separados)
+  itens.forEach(it => { const k = it.m + '~' + it.t; (meses[k] = meses[k] || []).push(it); });
   const ks = Object.keys(meses).sort();
-  app.innerHTML = `${ks.length ? ks.map(m => {
-      const l = meses[m], f = l.filter(feita).length, fz = new Set(l.map(it => it.p)).size, tps = [...new Set(l.map(it => it.t))].join(', ');
-      return `<button class="home ${ks.length === 1 ? 'pri' : ''}" data-m="${esc(m)}" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>${esc(nomeMes(m))}</b><small>${esc(tps)} · ${fz} fazendas · ${l.length} parcelas · ${f} medidas</small></span></button>`;
+  app.innerHTML = `${ks.length ? ks.map(k => {
+      const [m, t] = k.split('~'), l = meses[k], f = l.filter(feita).length, fz = new Set(l.map(it => it.p)).size;
+      const ult = ((PROG && PROG.lotes) || []).filter(x => x.m === m && x.t === t).sort((a, b) => a.data.localeCompare(b.data)).pop();
+      const novas = ult ? l.filter(it => it.l === ult.id).length : 0;
+      return `<button class="home ${ks.length === 1 ? 'pri' : ''}" data-m="${esc(k)}" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>${esc(t)} · ${esc(nomeMes(m))}</b><small>${fz} fazendas · ${l.length} parcelas · ${f} medidas${ult && ult.modo === 'somar' && novas ? ` · +${novas} em ${dBr(ult.data.slice(0, 10))}` : ''}</small></span></button>`;
     }).join('') : `<div class="card empty"><h2>Nenhuma programação recebida</h2><p class="mut">Quando a administração publicar a programação, ela aparece aqui (abra o app com internet).</p><button class="btn pri w" id="sync">Verificar agora</button></div>`}
     <button class="btn w" id="livre">Outra área (sem programação)</button>
     ${PROG && PROG.atualizado ? `<p class="mut">Programação publicada em ${esc(PROG.atualizado.slice(0, 10).split('-').reverse().join('/') + ' ' + PROG.atualizado.slice(11))}.</p>` : ''}`;
@@ -376,9 +379,10 @@ function vColeta() {
   $('#livre').onclick = () => ir('#livre');
   const sy = $('#sync'); if (sy) sy.onclick = () => sincronizar(true);
 }
-function vProgMes(m) {
-  const l = (PROG ? PROG.itens : []).filter(it => it.m === m);
-  topo(nomeMes(m), `Programação · Equipe ${S.params.equipe}`, true);
+function vProgMes(mt) {
+  const [m, t] = mt.split('~');
+  const l = (PROG ? PROG.itens : []).filter(it => it.m === m && (!t || it.t === t));
+  topo(`${t ? t + ' · ' : ''}${nomeMes(m)}`, `Programação · Equipe ${S.params.equipe}`, true);
   const fz = {};
   l.forEach(it => { (fz[it.p] = fz[it.p] || []).push(it); });
   const hj = hoje();
@@ -394,7 +398,7 @@ function vProgMes(m) {
   };
   desenhar('');
   $('#busca').oninput = e => desenhar(e.target.value);
-  app.onclick = e => { const li = e.target.closest('[data-p]'); if (li) ir('#pf=' + m + '~' + li.dataset.p); };
+  app.onclick = e => { const li = e.target.closest('[data-p]'); if (li) ir('#pf=' + m + '~' + li.dataset.p + (t ? '~' + t : '')); };
 }
 function criarParcela(o) {
   const t = talhaoCad(o.chave) || {};
@@ -404,10 +408,10 @@ function criarParcela(o) {
   S.parcelas.push(p); salvar(); return p;
 }
 function vProgFazenda(chaveRota) {
-  const [m, pid] = chaveRota.split('~');
-  const l = (PROG ? PROG.itens : []).filter(it => it.m === m && it.p === pid).sort((a, b) => a.c.localeCompare(b.c) || a.n - b.n);
+  const [m, pid, t] = chaveRota.split('~');
+  const l = (PROG ? PROG.itens : []).filter(it => it.m === m && it.p === pid && (!t || it.t === t)).sort((a, b) => a.c.localeCompare(b.c) || a.n - b.n);
   if (!l.length) return ir('#coleta');
-  topo(l[0].f, `${nomeMes(m)} · ${l.length} parcelas`, true);
+  topo(l[0].f, `${t ? t + " · " : ""}${nomeMes(m)} · ${l.length} parcelas`, true);
   const tal = {};
   l.forEach(it => { (tal[it.c] = tal[it.c] || []).push(it); });
   const hj = hoje();
@@ -924,7 +928,7 @@ async function finalizarParcela(p) {
   const pend = pendencias(p);
   if (pend.length && !(await confirmar('As informações desta parcela estão incompletas:', 'Finalizar mesmo assim', true, pend, 'Deseja finalizar a parcela mesmo assim?'))) return;
   p.status = 'F'; p.dtFim = agora(); salvar(); toast(`Parcela ${p.nm} finalizada ✓`);
-  if (p.prog) ir('#pf=' + p.prog.m + '~' + p.projId); else ir('#t=' + encodeURIComponent(p.chave));
+  if (p.prog) ir('#pf=' + p.prog.m + '~' + p.projId + '~' + p.tipo); else ir('#t=' + encodeURIComponent(p.chave));
 }
 function aResumo(p) {
   const e = estat(p), pend = pendencias(p);

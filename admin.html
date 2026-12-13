@@ -141,7 +141,7 @@ const dBr = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '�
 const CORES = ['#ff6b00', '#1a73e8', '#8e24aa', '#00897b', '#c62828', '#6d4c41'];
 
 let PUB = { atualizado: '', itens: [] };   // programação como está publicada
-let TRAB = { itens: [], recebidas: [] };    // cópia de trabalho (o que será publicado)
+let TRAB = { itens: [], recebidas: [], lotes: [] };    // cópia de trabalho (o que será publicado)
 let NOVOS = [];                              // itens lidos do Excel, ainda não adicionados
 let alterado = false;
 
@@ -211,29 +211,47 @@ function lerPlanilha(wb, nomeArq) {
   if (!saida.length) avisos.push('Nenhuma aba de parcelas encontrada (precisa das colunas Chave, NM_PARCELA, POINT_X e POINT_Y).');
   return { itens: saida, avisos };
 }
+let LOTE = null;
 async function lerArquivos(files) {
   NOVOS = []; const avisos = [], nomes = [];
+  LOTE = { id: Date.now().toString(36), data: agora(), arq: files.map(f => f.name).join(', ') };
   for (const f of files) {
-    try { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }); const r = lerPlanilha(wb, f.name); NOVOS.push(...r.itens); avisos.push(...r.avisos); nomes.push(f.name); }
+    try { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }); const r = lerPlanilha(wb, f.name); r.itens.forEach(i => i.l = LOTE.id); NOVOS.push(...r.itens); avisos.push(...r.avisos); nomes.push(f.name); }
     catch (e) { avisos.push(`${f.name}: ${e.message}`); }
   }
   $('#lido').innerHTML = `<p class="mut">${esc(nomes.join(', '))}: <b>${NOVOS.length}</b> parcelas lidas.</p>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 8).map(esc).join('<br>')}${avisos.length > 8 ? `<br>… e mais ${avisos.length - 8}` : ''}</div>` : '');
   revisar();
 }
 function grupos(itens) { const g = {}; itens.forEach(it => { const k = it.m + '|' + it.t; (g[k] = g[k] || []).push(it); }); return g; }
+const chaveP = i => i.c + '|' + i.n + '|' + i.t;
 function revisar() {
   const g = grupos(NOVOS);
   $('#cRev').hidden = !NOVOS.length;
   $('#rev').innerHTML = Object.entries(g).map(([k, l]) => {
-    const [m, t] = k.split('|'), ex = TRAB.itens.filter(it => it.m === m && it.t === t).length;
-    return `<p style="margin:0 0 8px"><b>${esc(nomeMes(m))} · ${esc(t)}</b>: ${l.length} parcelas, ${new Set(l.map(i => i.p)).size} fazendas, ${new Set(l.map(i => i.c)).size} talhões
-      ${ex ? `<br><span class="mut">Substitui as ${ex} parcelas de ${esc(nomeMes(m))} · ${esc(t)} que já estão na programação.</span>` : '<br><span class="tag novo">novo</span>'}</p>`;
+    const [m, t] = k.split('|'), atuais = TRAB.itens.filter(it => it.m === m && it.t === t), ex = new Set(atuais.map(chaveP));
+    const novas = l.filter(i => !ex.has(chaveP(i))).length, repetidas = l.length - novas;
+    const padrao = t === 'IPC' ? 'somar' : 'substituir';
+    return `<div style="margin:0 0 12px"><b>${esc(nomeMes(m))} · ${esc(t)}</b>: ${l.length} parcelas, ${new Set(l.map(i => i.p)).size} fazendas, ${new Set(l.map(i => i.c)).size} talhões
+      ${atuais.length ? `<label class="f" style="margin:6px 0 2px">O que fazer com as ${atuais.length} parcelas ${esc(t)} de ${esc(nomeMes(m))} já programadas?
+        <select data-modo="${esc(k)}"><option value="somar" ${padrao === 'somar' ? 'selected' : ''}>Somar: entram ${novas} nova(s)${repetidas ? `, ${repetidas} já existente(s) atualizada(s)` : ''}, as outras ficam</option>
+        <option value="substituir" ${padrao === 'substituir' ? 'selected' : ''}>Substituir: apagar as ${atuais.length} e ficar só com este arquivo</option></select></label>` : '<br><span class="tag novo">novo</span>'}</div>`;
   }).join('');
   desenhar();
 }
 $('#add').onclick = () => {
-  const g = grupos(NOVOS), ks = Object.keys(g);
-  TRAB.itens = TRAB.itens.filter(it => !ks.includes(it.m + '|' + it.t)).concat(NOVOS);
+  const g = grupos(NOVOS);
+  TRAB.lotes = TRAB.lotes || [];
+  for (const [k, l] of Object.entries(g)) {
+    const [m, t] = k.split('|'), sel = document.querySelector(`[data-modo="${CSS.escape(k)}"]`), modo = sel ? sel.value : 'substituir';
+    if (modo === 'substituir') TRAB.itens = TRAB.itens.filter(it => !(it.m === m && it.t === t)).concat(l);
+    else {
+      // somar: parcelas que já existiam só têm os dados atualizados e continuam no envio original; as novas entram neste envio
+      const antigas = new Map(TRAB.itens.filter(it => it.m === m && it.t === t).map(it => [chaveP(it), it]));
+      l.forEach(i => { const o = antigas.get(chaveP(i)); if (o && o.l) i.l = o.l; });
+      const novas = new Map(l.map(i => [chaveP(i), i])); TRAB.itens = TRAB.itens.filter(it => !novas.has(chaveP(it))).concat(l);
+    }
+    TRAB.lotes.push({ id: LOTE.id, data: LOTE.data, arq: LOTE.arq, m, t, n: l.length, modo });
+  }
   NOVOS = []; alterado = true; $('#cRev').hidden = true; $('#lido').innerHTML = '<div class="msg ok">Adicionado. Confira a lista e clique em <b>Publicar programação</b>.</div>';
   desenhar();
 };
@@ -261,6 +279,13 @@ function desenhar() {
     const eq = {}; lm.forEach(i => { const r = rec(i); if (r) eq[r.e || '—'] = (eq[r.e || '—'] || 0) + 1; });
     return `<details class="mes" ${meses.length === 1 || emRev ? 'open' : ''}><summary><span style="width:14px;height:14px;border-radius:50%;background:${CORES[mi % CORES.length]};flex:none"></span>${esc(nomeMes(m))} <span class="mut">· ${esc(tipos)} · ${Object.keys(fz).length} fazendas · ${rm} de ${lm.length} recebidas (${pct(rm, lm.length)})</span> ${barra(rm, lm.length)}${emRev ? '<span class="tag novo">em revisão</span>' : ''}
       <span style="flex:1"></span>${emRev ? '' : `<button class="btn sm dan" data-rm="${esc(m)}">Remover mês</button>`}</summary>
+      <div class="tbl" style="padding-top:4px">${[...new Set(lm.map(i => i.t))].sort().map(t => {
+        const lt = lm.filter(i => i.t === t && !i.novo), envs = (TRAB.lotes || []).filter(x => x.m === m && x.t === t);
+        const semLote = lt.filter(i => !i.l || !envs.some(x => x.id === i.l)).length;
+        return `<p style="margin:4px 0"><b>${esc(t)}</b>: ${lt.length} parcelas · ${lt.filter(rec).length} recebidas
+          ${envs.length || semLote ? `<br><span class="mut">Envios: ${semLote ? `anterior (${semLote})` : ''}${envs.map(x => { const n = lt.filter(i => i.l === x.id).length; return n ? ` · ${esc(x.data.slice(8, 10) + '/' + x.data.slice(5, 7))} ${x.modo === 'somar' ? '+' : ''}${n} <button class="btn sm" data-desf="${esc(x.id + '|' + m + '|' + t)}" title="${esc(x.arq)}">desfazer</button>` : ''; }).join('')}</span>` : ''}
+          <button class="btn sm dan" data-rmt="${esc(m + '|' + t)}" style="margin-left:6px">Remover ${esc(t)} do mês</button></p>`;
+      }).join('')}</div>
       ${Object.keys(eq).length ? `<div class="tbl" style="padding-top:4px"><table style="width:auto"><thead><tr><th>Equipe</th><th class="r">Parcelas recebidas</th></tr></thead><tbody>${Object.entries(eq).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<tr><td>${esc(e)}</td><td class="r">${n}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${Object.entries(fz).sort((a, b) => a[1][0].f.localeCompare(b[1][0].f)).map(([pid, lf]) => {
         const tl = {}; lf.forEach(i => { (tl[i.c + '|' + i.t] = tl[i.c + '|' + i.t] || []).push(i); });
@@ -423,6 +448,9 @@ dropR.ondragleave = () => dropR.classList.remove('on');
 dropR.ondrop = e => { e.preventDefault(); dropR.classList.remove('on'); if (e.dataTransfer.files.length) lerRetornos([...e.dataTransfer.files]); };
 $('#lista').addEventListener('click', e => {
   const rm = e.target.closest('[data-rm]'), zm = e.target.closest('[data-zoom]');
+  const rmt = e.target.closest('[data-rmt]'), df = e.target.closest('[data-desf]');
+  if (rmt) { e.preventDefault(); const [m, t] = rmt.dataset.rmt.split('|'); const n = TRAB.itens.filter(i => i.m === m && i.t === t).length; if (confirmarTexto(`Remover as ${n} parcelas ${t} de ${nomeMes(m)}?`)) { TRAB.itens = TRAB.itens.filter(i => !(i.m === m && i.t === t)); alterado = true; desenhar(); } return; }
+  if (df) { e.preventDefault(); const [id, m, t] = df.dataset.desf.split('|'); const n = TRAB.itens.filter(i => i.l === id && i.m === m && i.t === t).length; if (confirmarTexto(`Desfazer este envio de ${t} (${n} parcelas)?`)) { TRAB.itens = TRAB.itens.filter(i => !(i.l === id && i.m === m && i.t === t)); TRAB.lotes = TRAB.lotes.filter(x => !(x.id === id && x.m === m && x.t === t)); alterado = true; desenhar(); } return; }
   if (rm) { e.preventDefault(); const m = rm.dataset.rm; const n = TRAB.itens.filter(i => i.m === m).length; if (confirmarTexto(`Remover ${nomeMes(m)} (${n} parcelas) da programação?`)) { TRAB.itens = TRAB.itens.filter(i => i.m !== m); alterado = true; desenhar(); } }
   if (zm) { e.preventDefault(); const [m, pid] = zm.dataset.zoom.split('|'); const pts = TRAB.itens.concat(NOVOS).filter(i => i.m === m && i.p === pid && i.la != null).map(i => [i.la, i.lo]); if (pts.length) { mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); $('#map').scrollIntoView({ behavior: 'smooth' }); } }
 });
@@ -430,7 +458,7 @@ $('#lista').addEventListener('click', e => {
 function confirmarTexto(msg) { try { return window.confirm(msg); } catch (e) { return true; } }
 
 // ---------- publicar ----------
-const json = () => JSON.stringify({ atualizado: agora(), email: $('#emailEq').value.trim(), itens: TRAB.itens.map(({ novo, ...i }) => i), recebidas: TRAB.recebidas });
+const json = () => JSON.stringify({ atualizado: agora(), email: $('#emailEq').value.trim(), itens: TRAB.itens.map(({ novo, ...i }) => i), recebidas: TRAB.recebidas, lotes: TRAB.lotes || [] });
 $('#emailEq').oninput = () => { alterado = true; $('#pub').disabled = false; };
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
@@ -470,7 +498,7 @@ function toastFuso() { if (NOVOS.length) $('#lido').insertAdjacentHTML('beforeen
 // ---------- início: carrega a programação publicada ----------
 try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_repo'); if (t) $('#token').value = t; if (r) $('#repo').value = r; } catch (e) {}
 fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
-  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice() }; $('#emailEq').value = d.email || ''; }
+  if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice(), lotes: (d.lotes || []).slice() }; $('#emailEq').value = d.email || ''; }
   infoPub(); desenhar();
 });
 }
