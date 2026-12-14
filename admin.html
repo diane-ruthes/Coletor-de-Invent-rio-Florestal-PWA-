@@ -22,8 +22,17 @@ button,input,select{font:inherit;color:inherit}
 header{background:var(--g);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:16px}
 header h1{margin:0;font-size:20px;flex:1}
 header small{opacity:.85}
-.wrap{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;padding:18px 24px;max-width:1500px;margin:0 auto}
-@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr);padding:12px}}
+.lay{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 56px)}
+.side{background:#fff;border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;align-self:start;height:calc(100vh - 56px)}
+.side button{display:flex;gap:12px;align-items:center;text-align:left;border:0;background:none;padding:12px;border-radius:10px;cursor:pointer;color:var(--ink)}
+.side button svg{width:24px;height:24px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--g2)}
+.side button b{display:block;font-size:15px}.side button small{display:block;font-size:12px;color:var(--mut)}
+.side button:hover{background:var(--bg)}.side button.on{background:var(--lg);box-shadow:inset 3px 0 0 var(--acc)}
+.cont{padding:18px 24px;min-width:0}
+.duas{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:1100px){.duas{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:800px){.lay{grid-template-columns:minmax(0,1fr)}.side{flex-direction:row;overflow-x:auto;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}.side button small{display:none}.side button{flex:none}.cont{padding:12px}}
+header .btn{min-height:36px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
 .card h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .n{width:26px;height:26px;border-radius:50%;background:var(--g);color:#fff;display:inline-grid;place-items:center;font-size:14px;flex:none}
@@ -76,9 +85,18 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </style>
 </head>
 <body>
-<header><h1>Programação de parcelas <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span></header>
-<div class="wrap">
-<aside>
+<header><h1>Programação de parcelas <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span><button class="btn pri" id="pubTop" hidden>Publicar alterações</button></header>
+<div class="lay">
+<nav class="side" id="side">
+  <button data-pg="prog" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Programação</b><small>Subir cronograma e ver parcelas</small></span></button>
+  <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
+  <button data-pg="prod"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Produtividade</b><small>Realizado, pendente e equipes</small></span></button>
+  <button data-pg="pub"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></svg><span><b>Publicar</b><small>Enviar para os celulares e ajustes</small></span></button>
+</nav>
+<div class="cont">
+<section class="pg" id="pg-prog">
+  <div class="duas">
+    <div>
   <div class="card"><h2><span class="n">1</span>Subir cronograma (.xlsx)</h2>
     <div class="drop" id="drop"><b>Arraste o arquivo aqui</b><br><span class="mut">ou clique para escolher · ex.: CRONOGRAMA_IFQ_IFC_JANEIRO.xlsx</span></div>
     <input type="file" id="arq" accept=".xlsx,.xls" multiple hidden>
@@ -90,13 +108,45 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div id="rev"></div>
     <button class="btn g w" id="add" style="margin-top:10px">Adicionar à programação</button>
   </div>
-  <div class="card"><h2><span class="n">↩</span>Retornos das equipes</h2>
+    </div>
+    <div>
+      <div class="kpis" id="kpis"></div>
+      <div id="map"></div>
+      <div id="lista"><p class="mut">Carregando a programação publicada…</p></div>
+    </div>
+  </div>
+</section>
+<section class="pg" id="pg-ret" hidden>
+  <div class="duas">
+    <div>
+  <div class="card"><h2>Importar os Excel recebidos</h2>
     <p class="mut" style="margin-top:0">Arraste aqui os Excel que as equipes enviaram pelo app (pode ser vários de uma vez). As parcelas recebidas ficam marcadas e, ao publicar, os celulares passam a ver o que já foi medido.</p>
     <div class="drop" id="dropR"><b>Arraste os Excel recebidos</b><br><span class="mut">ou clique para escolher</span></div>
     <input type="file" id="arqR" accept=".xlsx,.xls" multiple hidden>
     <div id="lidoR"></div>
   </div>
-  <div class="card"><h2><span class="n">3</span>Publicar para as equipes</h2>
+    </div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Parcelas recebidas <span class="mut" id="retN"></span></h2><div class="tbl" style="padding:0 16px 14px;max-height:70vh;overflow:auto"><table id="retTab"></table></div></div>
+  </div>
+</section>
+<section class="pg" id="pg-prod" hidden>
+    <div class="card filtros"><label class="f">Mês da programação<select id="pMes"></select></label><label class="f">Tipo<select id="pTp"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
+      <label class="f">Equipe<select id="pEq"></select></label><label class="f">Coleta de<input type="date" id="pDe"></label><label class="f">até<input type="date" id="pAte"></label>
+      <button class="btn" id="pXls" style="align-self:end;margin-bottom:10px">Exportar Excel</button></div>
+    <div class="and">
+      <div class="kpi big"><span>Realizado</span><b id="aReal"></b><span id="aRealP"></span></div>
+      <div class="kpi big pend"><span>Pendente</span><b id="aPend"></b><span id="aPendP"></span></div>
+      <div class="kpi donut"><svg id="aDon" viewBox="0 0 120 120"></svg><div><span>Percentual do total programado</span><div id="aTipos"></div></div></div>
+    </div>
+    <div class="kpis" id="pKpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+    <div class="card"><h2>Parcelas por dia</h2><div class="fig" id="pFig"><svg id="pSvg"></svg></div><div class="leg" id="pLeg"></div></div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Ranking por equipe</h2><div class="tbl" style="padding:0 16px 14px"><table id="pTab"></table></div></div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Por fazenda</h2><div class="tbl" style="padding:0 16px 14px"><table id="pFaz"></table></div></div>
+    <p class="mut">Realizado e pendente comparam as parcelas programadas (filtros de mês, tipo e fazenda) com as recebidas em "Retornos das equipes". Os números de equipe usam também o período de coleta. Tempo por parcela = do início (criação da parcela no app) até a finalização; parcelas não finalizadas ficam fora dessa média. Dia trabalhado = dia em que a equipe tem pelo menos uma parcela recebida.</p>
+</section>
+<section class="pg" id="pg-pub" hidden>
+  <div style="max-width:560px">
+  <div class="card"><h2>Publicar para as equipes</h2>
     <p class="mut" style="margin-top:0">Publica o arquivo <code>programacao.json</code> no repositório. Os celulares recebem a programação na próxima vez que abrirem o app com internet.</p>
     <label class="f">E-mail que recebe os dados das equipes<input id="emailEq" type="email" placeholder="nome@empresa.com.br"></label>
     <label class="f">Repositório<input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"></label>
@@ -113,30 +163,9 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
         <li>Gere, copie e cole aqui. Sem token, use "Baixar programacao.json" e suba o arquivo no repositório pelo site do GitHub.</li>
       </ol></details>
   </div>
-</aside>
-<main>
-  <div class="abas" role="tablist"><button class="on" data-v="prog" role="tab">Programação</button><button data-v="prod" role="tab">Produtividade das equipes</button></div>
-  <section id="vProg">
-  <div class="kpis" id="kpis"></div>
-  <div id="map"></div>
-  <div id="lista"><p class="mut">Carregando a programação publicada…</p></div>
-  </section>
-  <section id="vProd" hidden>
-    <div class="card filtros"><label class="f">Mês da programação<select id="pMes"></select></label><label class="f">Tipo<select id="pTp"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
-      <label class="f">Equipe<select id="pEq"></select></label><label class="f">Coleta de<input type="date" id="pDe"></label><label class="f">até<input type="date" id="pAte"></label>
-      <button class="btn" id="pXls" style="align-self:end;margin-bottom:10px">Exportar Excel</button></div>
-    <div class="and">
-      <div class="kpi big"><span>Realizado</span><b id="aReal"></b><span id="aRealP"></span></div>
-      <div class="kpi big pend"><span>Pendente</span><b id="aPend"></b><span id="aPendP"></span></div>
-      <div class="kpi donut"><svg id="aDon" viewBox="0 0 120 120"></svg><div><span>Percentual do total programado</span><div id="aTipos"></div></div></div>
-    </div>
-    <div class="kpis" id="pKpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
-    <div class="card"><h2>Parcelas por dia</h2><div class="fig" id="pFig"><svg id="pSvg"></svg></div><div class="leg" id="pLeg"></div></div>
-    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Ranking por equipe</h2><div class="tbl" style="padding:0 16px 14px"><table id="pTab"></table></div></div>
-    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Por fazenda</h2><div class="tbl" style="padding:0 16px 14px"><table id="pFaz"></table></div></div>
-    <p class="mut">Realizado e pendente comparam as parcelas programadas (filtros de mês, tipo e fazenda) com as recebidas em "Retornos das equipes". Os números de equipe usam também o período de coleta. Tempo por parcela = do início (criação da parcela no app) até a finalização; parcelas não finalizadas ficam fora dessa média. Dia trabalhado = dia em que a equipe tem pelo menos uma parcela recebida.</p>
-  </section>
-</main>
+  </div>
+</section>
+</div>
 </div>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
@@ -283,7 +312,8 @@ function desenhar() {
   const nRec = todos.filter(rec).length, fora = TRAB.recebidas.filter(r => !TRAB.itens.some(i => chaveIt(i) === r.c + '|' + r.n + '|' + r.t)).length;
   $('#kpis').innerHTML = [['Programadas', todos.length, NOVOS.length ? `${NOVOS.length} em revisão` : `${meses.length} mês(es) · ${new Set(todos.map(i => i.p)).size} fazendas`], ['Recebidas', nRec, pct(nRec, todos.length) + ' concluído'], ['Pendentes', todos.length - nRec, ''], ['Fora da programação', fora, 'recebidas sem estar programadas']]
     .map(([n, v, sub]) => `<div class="kpi"><b>${v}</b><span>${n}${sub ? ' · ' + sub : ''}</span></div>`).join('');
-  $('#pub').disabled = !alterado;
+  $('#pub').disabled = !alterado; $('#pubTop').hidden = !alterado;
+  if (abaAtual === 'ret') desenharRet();
   $('#lista').innerHTML = meses.length ? meses.map((m, mi) => {
     const lm = todos.filter(i => i.m === m), fz = {};
     lm.forEach(i => { (fz[i.p] = fz[i.p] || []).push(i); });
@@ -331,12 +361,24 @@ const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString(
 const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
 const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
 let abaAtual = 'prog';
-document.querySelector('.abas').onclick = e => {
-  const b = e.target.closest('[data-v]'); if (!b) return; abaAtual = b.dataset.v;
-  document.querySelectorAll('.abas button').forEach(x => x.classList.toggle('on', x === b));
-  $('#vProg').hidden = abaAtual !== 'prog'; $('#vProd').hidden = abaAtual !== 'prod';
-  if (abaAtual === 'prod') produtividade(); else if (mapa) mapa.invalidateSize();
-};
+const PAGINAS = { prog: 'programacao', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
+function mostrar(pg) {
+  if (!PAGINAS[pg]) pg = 'prog';
+  abaAtual = pg;
+  document.querySelectorAll('#side button').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
+  document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
+  if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
+  if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet();
+  window.scrollTo(0, 0);
+}
+$('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
+window.addEventListener('hashchange', () => mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1))));
+$('#pubTop').onclick = () => { if ($('#token').value.trim()) $('#pub').click(); else { mostrar('pub'); msg('Informe o token do GitHub para publicar (ou use "Baixar programacao.json").'); } };
+function desenharRet() {
+  const rs = TRAB.recebidas.slice().sort((x, y) => (y.r || '').localeCompare(x.r || '') || (y.df || '').localeCompare(x.df || ''));
+  $('#retN').textContent = rs.length ? `(${rs.length})` : '';
+  $('#retTab').innerHTML = rs.length ? `<thead><tr><th>Equipe</th><th>Tipo</th><th>Fazenda</th><th>Talhão</th><th class="r">Parcela</th><th>Finalizada</th><th>Arquivo</th></tr></thead><tbody>${rs.slice(0, 300).map(r => `<tr><td>${esc(r.e || '—')}</td><td>${tagTipo(r.t)}</td><td>${esc(r.f || r.p)}</td><td>${esc(r.c)}</td><td class="r">${esc(r.n)}</td><td>${dBr((r.df || r.d || '').slice(0, 10))}</td><td class="mut">${esc(r.a || '')}</td></tr>`).join('')}</tbody>` : '<tr><td>Nenhum retorno importado ainda.</td></tr>';
+}
 const COR_TIPO = { IFC: '#1a73e8', IPC: '#1f7a3f', Auditoria: '#8e24aa', IFQ6: '#ff6b00', IFQ12: '#c62828' };
 const corTipo = t => COR_TIPO[t] || '#546e7a';
 const tagTipo = t => `<span class="tp" style="background:${corTipo(t)}">${esc(t)}</span>`;
@@ -493,7 +535,7 @@ function confirmarTexto(msg) { try { return window.confirm(msg); } catch (e) { r
 
 // ---------- publicar ----------
 const json = () => JSON.stringify({ atualizado: agora(), email: $('#emailEq').value.trim(), itens: TRAB.itens.map(({ novo, ...i }) => i), recebidas: TRAB.recebidas, lotes: TRAB.lotes || [] });
-$('#emailEq').oninput = () => { alterado = true; $('#pub').disabled = false; };
+$('#emailEq').oninput = () => { alterado = true; $('#pub').disabled = false; $('#pubTop').hidden = false; };
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
@@ -534,6 +576,7 @@ try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_r
 fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice(), lotes: (d.lotes || []).slice() }; $('#emailEq').value = d.email || ''; }
   infoPub(); desenhar();
+  mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1)) || 'prog');
 });
 }
 </script>
