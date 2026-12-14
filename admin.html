@@ -61,9 +61,16 @@ td.r,th.r{text-align:right}
 .abas{display:flex;gap:4px;margin-bottom:14px;border-bottom:2px solid var(--line)}
 .abas button{border:0;background:none;padding:10px 16px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
 .abas button.on{color:var(--g);border-bottom-color:var(--acc)}
-.filtros{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}.filtros label.f{flex:1 1 150px;margin:0}
+.filtros{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-items:end}.filtros label.f{margin:0}.filtros .btn{margin:0!important}
 .fig{position:relative;height:280px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
 .leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.and{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2fr);gap:10px;margin-bottom:14px}
+@media(max-width:900px){.and{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.and .donut{grid-column:1/-1}}
+.kpi.big b{font-size:40px;line-height:1.1;color:var(--ok)}.kpi.big.pend b{color:#c24f00}
+.kpi.donut{display:flex;gap:16px;align-items:center}.kpi.donut>div{flex:1}.tb2 .tp{justify-self:start}.kpi.donut svg{width:120px;height:120px;flex:none}
+.tp{display:inline-block;font-size:12px!important;font-weight:800;padding:1px 8px;border-radius:999px;color:#fff!important;white-space:nowrap}
+.tb2{display:grid;grid-template-columns:70px minmax(0,1fr) 92px;gap:8px;align-items:center;margin-top:6px;font-size:13px}
+.tb2 .bg{height:12px;border-radius:6px;background:#e7ece5;overflow:hidden}.tb2 .bg i{display:block;height:100%}
 .rk{display:inline-block;height:10px;border-radius:5px;background:var(--g2);vertical-align:middle;margin-right:6px}
 code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </style>
@@ -115,14 +122,19 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <div id="lista"><p class="mut">Carregando a programação publicada…</p></div>
   </section>
   <section id="vProd" hidden>
-    <div class="card filtros"><label class="f">De<input type="date" id="pDe"></label><label class="f">Até<input type="date" id="pAte"></label>
-      <label class="f">Equipe<select id="pEq"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
+    <div class="card filtros"><label class="f">Mês da programação<select id="pMes"></select></label><label class="f">Tipo<select id="pTp"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
+      <label class="f">Equipe<select id="pEq"></select></label><label class="f">Coleta de<input type="date" id="pDe"></label><label class="f">até<input type="date" id="pAte"></label>
       <button class="btn" id="pXls" style="align-self:end;margin-bottom:10px">Exportar Excel</button></div>
-    <div class="kpis" id="pKpis"></div>
+    <div class="and">
+      <div class="kpi big"><span>Realizado</span><b id="aReal"></b><span id="aRealP"></span></div>
+      <div class="kpi big pend"><span>Pendente</span><b id="aPend"></b><span id="aPendP"></span></div>
+      <div class="kpi donut"><svg id="aDon" viewBox="0 0 120 120"></svg><div><span>Percentual do total programado</span><div id="aTipos"></div></div></div>
+    </div>
+    <div class="kpis" id="pKpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
     <div class="card"><h2>Parcelas por dia</h2><div class="fig" id="pFig"><svg id="pSvg"></svg></div><div class="leg" id="pLeg"></div></div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Ranking por equipe</h2><div class="tbl" style="padding:0 16px 14px"><table id="pTab"></table></div></div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Por fazenda</h2><div class="tbl" style="padding:0 16px 14px"><table id="pFaz"></table></div></div>
-    <p class="mut">Os números vêm dos Excel importados em "Retornos das equipes". Tempo por parcela = do início (criação da parcela no app) até a finalização; parcelas não finalizadas ficam fora dessa média. Dia trabalhado = dia em que a equipe tem pelo menos uma parcela recebida (pela data de finalização).</p>
+    <p class="mut">Realizado e pendente comparam as parcelas programadas (filtros de mês, tipo e fazenda) com as recebidas em "Retornos das equipes". Os números de equipe usam também o período de coleta. Tempo por parcela = do início (criação da parcela no app) até a finalização; parcelas não finalizadas ficam fora dessa média. Dia trabalhado = dia em que a equipe tem pelo menos uma parcela recebida.</p>
   </section>
 </main>
 </div>
@@ -282,7 +294,7 @@ function desenhar() {
       <div class="tbl" style="padding-top:4px">${[...new Set(lm.map(i => i.t))].sort().map(t => {
         const lt = lm.filter(i => i.t === t && !i.novo), envs = (TRAB.lotes || []).filter(x => x.m === m && x.t === t);
         const semLote = lt.filter(i => !i.l || !envs.some(x => x.id === i.l)).length;
-        return `<p style="margin:4px 0"><b>${esc(t)}</b>: ${lt.length} parcelas · ${lt.filter(rec).length} recebidas
+        return `<p style="margin:4px 0">${tagTipo(t)} ${lt.length} parcelas · ${lt.filter(rec).length} recebidas
           ${envs.length || semLote ? `<br><span class="mut">Envios: ${semLote ? `anterior (${semLote})` : ''}${envs.map(x => { const n = lt.filter(i => i.l === x.id).length; return n ? ` · ${esc(x.data.slice(8, 10) + '/' + x.data.slice(5, 7))} ${x.modo === 'somar' ? '+' : ''}${n} <button class="btn sm" data-desf="${esc(x.id + '|' + m + '|' + t)}" title="${esc(x.arq)}">desfazer</button>` : ''; }).join('')}</span>` : ''}
           <button class="btn sm dan" data-rmt="${esc(m + '|' + t)}" style="margin-left:6px">Remover ${esc(t)} do mês</button></p>`;
       }).join('')}</div>
@@ -292,7 +304,7 @@ function desenhar() {
         const rf = lf.filter(rec).length;
         return `<details class="faz"><summary><b>${esc(lf[0].f)}</b><span class="mut">${esc(pid)} · ${Object.keys(tl).length} talhões · ${rf}/${lf.length} recebidas</span> ${barra(rf, lf.length)}<span style="flex:1"></span>${rf === lf.length ? '<span class="tag">concluída</span>' : ''}<button class="btn sm" data-zoom="${esc(m + '|' + pid)}">Ver no mapa</button></summary>
           <div class="tbl"><table><thead><tr><th>Talhão</th><th>Tipo</th><th class="r">Recebidas</th><th>Parcelas (verde = recebida)</th><th>Data mínima</th><th>Data medição</th><th>Data máxima</th></tr></thead><tbody>
-          ${Object.entries(tl).sort().map(([k, l]) => `<tr><td>${esc(l[0].c)}</td><td>${esc(l[0].t)}</td><td class="r">${l.filter(rec).length}/${l.length}</td><td>${l.slice().sort((a, b) => a.n - b.n).map(i => { const r = rec(i); return r ? `<span class="pn ok" title="${esc((r.e || '') + ' · ' + dBr(r.d))}">${esc(i.n)}</span>` : `<span class="pn">${esc(i.n)}</span>`; }).join('')}</td><td>${dBr(l[0].di)}</td><td>${dBr(l[0].dm)}</td><td>${dBr(l[0].dx)}</td></tr>`).join('')}
+          ${Object.entries(tl).sort().map(([k, l]) => `<tr><td>${esc(l[0].c)}</td><td>${tagTipo(l[0].t)}</td><td class="r">${l.filter(rec).length}/${l.length}</td><td>${l.slice().sort((a, b) => a.n - b.n).map(i => { const r = rec(i); return r ? `<span class="pn ok" title="${esc((r.e || '') + ' · ' + dBr(r.d))}">${esc(i.n)}</span>` : `<span class="pn">${esc(i.n)}</span>`; }).join('')}</td><td>${dBr(l[0].di)}</td><td>${dBr(l[0].dm)}</td><td>${dBr(l[0].dx)}</td></tr>`).join('')}
           </tbody></table></div></details>`;
       }).join('')}</details>`;
   }).join('') : '<div class="card"><p style="margin:0">Nenhuma programação ainda. Suba o cronograma do mês no passo 1.</p></div>';
@@ -325,48 +337,70 @@ document.querySelector('.abas').onclick = e => {
   $('#vProg').hidden = abaAtual !== 'prog'; $('#vProd').hidden = abaAtual !== 'prod';
   if (abaAtual === 'prod') produtividade(); else if (mapa) mapa.invalidateSize();
 };
+const COR_TIPO = { IFC: '#1a73e8', IPC: '#1f7a3f', Auditoria: '#8e24aa', IFQ6: '#ff6b00', IFQ12: '#c62828' };
+const corTipo = t => COR_TIPO[t] || '#546e7a';
+const tagTipo = t => `<span class="tp" style="background:${corTipo(t)}">${esc(t)}</span>`;
+const itemDe = r => TRAB.itens.find(i => i.c === r.c && i.n === r.n && i.t === r.t);
 function filtrosProd() {
-  const rs = TRAB.recebidas, eqs = [...new Set(rs.map(r => r.e || '—'))].sort(), fzs = [...new Map(rs.map(r => [r.p, r.f || r.p])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const rs = TRAB.recebidas, its = TRAB.itens;
   const keep = (sel, html) => { const v = sel.value; sel.innerHTML = html; if ([...sel.options].some(o => o.value === v)) sel.value = v; };
-  keep($('#pEq'), '<option value="">Todas</option>' + eqs.map(e => `<option>${esc(e)}</option>`).join(''));
-  keep($('#pFz'), '<option value="">Todas</option>' + fzs.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join(''));
+  keep($('#pMes'), '<option value="">Todos</option>' + [...new Set(its.map(i => i.m))].sort().map(m => `<option value="${esc(m)}">${esc(nomeMes(m))}</option>`).join(''));
+  keep($('#pTp'), '<option value="">Todos</option>' + [...new Set(its.map(i => i.t).concat(rs.map(r => r.t)))].sort().map(t => `<option>${esc(t)}</option>`).join(''));
+  const fzs = new Map(); its.forEach(i => fzs.set(i.p, i.f)); rs.forEach(r => { if (!fzs.has(r.p)) fzs.set(r.p, r.f || r.p); });
+  keep($('#pFz'), '<option value="">Todas</option>' + [...fzs.entries()].sort((a, b) => String(a[1]).localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join(''));
+  keep($('#pEq'), '<option value="">Todas</option>' + [...new Set(rs.map(r => r.e || '—'))].sort().map(e => `<option>${esc(e)}</option>`).join(''));
   const dias = rs.map(diaDe).filter(Boolean).sort();
   if (dias.length && !$('#pDe').value) { $('#pDe').value = dias[0]; $('#pAte').value = dias[dias.length - 1]; }
 }
+const fMes = () => $('#pMes').value, fTp = () => $('#pTp').value, fFz = () => $('#pFz').value;
+// recebidas para os números de equipe (todos os filtros)
 function dadosProd() {
-  const de = $('#pDe').value, ate = $('#pAte').value, eq = $('#pEq').value, fz = $('#pFz').value;
-  return TRAB.recebidas.filter(r => { const d = diaDe(r); return (!de || d >= de) && (!ate || d <= ate) && (!eq || (r.e || '—') === eq) && (!fz || r.p === fz); });
+  const de = $('#pDe').value, ate = $('#pAte').value, eq = $('#pEq').value;
+  return TRAB.recebidas.filter(r => { const d = diaDe(r), it = itemDe(r); return (!de || d >= de) && (!ate || d <= ate) && (!eq || (r.e || '—') === eq) && (!fFz() || r.p === fFz()) && (!fTp() || r.t === fTp()) && (!fMes() || (it && it.m === fMes())); });
+}
+function donut(svg, frac) {
+  const r = 48, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, frac || 0));
+  svg.innerHTML = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="#f3d9c6" stroke-width="16"/>
+    <circle cx="60" cy="60" r="${r}" fill="none" stroke="#1f7a3f" stroke-width="16" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)" stroke-linecap="${v > 0 && v < 1 ? 'round' : 'butt'}"/>
+    <text x="60" y="66" text-anchor="middle" font-size="22" font-weight="800" fill="#0f1a14">${pct(v * 100, 100)}</text>`;
 }
 function produtividade() {
   filtrosProd();
+  // andamento da programação: realizado x pendente
+  const prog = TRAB.itens.filter(i => (!fMes() || i.m === fMes()) && (!fTp() || i.t === fTp()) && (!fFz() || i.p === fFz()));
+  const real = prog.filter(rec).length, pend = prog.length - real;
+  $('#aReal').textContent = real.toLocaleString('pt-BR'); $('#aRealP').textContent = `parcelas · ${pct(real, prog.length)} de ${prog.length.toLocaleString('pt-BR')} programadas`;
+  $('#aPend').textContent = pend.toLocaleString('pt-BR'); $('#aPendP').textContent = `parcelas · ${prog.length ? pct(prog.length - real, prog.length) : '–'} do programado`;
+  donut($('#aDon'), prog.length ? real / prog.length : 0);
+  const tps = [...new Set(prog.map(i => i.t))].sort();
+  $('#aTipos').innerHTML = tps.map(t => { const lt = prog.filter(i => i.t === t), rt = lt.filter(rec).length; return `<div class="tb2">${tagTipo(t)}<div class="bg"><i style="width:${lt.length ? rt / lt.length * 100 : 0}%;background:${corTipo(t)}"></i></div><span>${rt}/${lt.length} · ${pct(rt, lt.length)}</span></div>`; }).join('') || '<p class="mut">Sem programação no filtro.</p>';
   const rs = dadosProd();
   if (!TRAB.recebidas.length) {
     $('#pKpis').innerHTML = ''; $('#pSvg').innerHTML = ''; $('#pLeg').innerHTML = '';
     $('#pTab').innerHTML = '<tr><td>Nenhum retorno importado ainda. Arraste os Excel das equipes em "Retornos das equipes".</td></tr>'; $('#pFaz').innerHTML = ''; return;
   }
   const eqs = [...new Set(TRAB.recebidas.map(r => r.e || '—'))].sort(), cor = e => CEQ[eqs.indexOf(e) % CEQ.length];
-  // por equipe
+  const tiposR = [...new Set(rs.map(r => r.t))].sort();
   const por = {};
   rs.forEach(r => {
-    const e = r.e || '—', o = por[e] = por[e] || { e, parc: 0, fustes: 0, alturas: 0, covas: 0, dias: new Set(), tempos: [], ult: '' };
-    o.parc++; o.fustes += r.q || 0; o.alturas += r.h || 0; o.covas += r.cv || 0; o.dias.add(diaDe(r));
+    const e = r.e || '—', o = por[e] = por[e] || { e, parc: 0, tp: {}, dias: new Set(), tempos: [], ult: '' };
+    o.parc++; o.tp[r.t] = (o.tp[r.t] || 0) + 1; o.dias.add(diaDe(r));
     const m = minutos(r.di, r.df); if (m != null) o.tempos.push(m);
     if (diaDe(r) > o.ult) o.ult = diaDe(r);
   });
-  const lin = Object.values(por).map(o => Object.assign(o, { nd: o.dias.size, pd: o.parc / Math.max(1, o.dias.size), fd: o.fustes / Math.max(1, o.dias.size), tm: o.tempos.length ? o.tempos.reduce((s, x) => s + x, 0) / o.tempos.length : null })).sort((a, b) => b.pd - a.pd);
+  const lin = Object.values(por).map(o => Object.assign(o, { nd: o.dias.size, pd: o.parc / Math.max(1, o.dias.size), tm: o.tempos.length ? o.tempos.reduce((s, x) => s + x, 0) / o.tempos.length : null })).sort((a, b) => b.pd - a.pd);
   const equipeDias = lin.reduce((s, o) => s + o.nd, 0), tempos = lin.flatMap(o => o.tempos);
-  const tot = { parc: rs.length, fustes: rs.reduce((s, r) => s + (r.q || 0), 0) };
-  $('#pKpis').innerHTML = [['Parcelas', tot.parc, `${lin.length} equipe(s)`], ['Parcelas por equipe/dia', fmtN(tot.parc / Math.max(1, equipeDias)), `${equipeDias} dia(s) de equipe`],
-    ['Tempo médio por parcela', hm(tempos.length ? tempos.reduce((s, x) => s + x, 0) / tempos.length : null), `${tempos.length} parcela(s) com tempo`], ['Fustes medidos', tot.fustes.toLocaleString('pt-BR'), fmtN(tot.fustes / Math.max(1, equipeDias), 0) + ' por equipe/dia']]
-    .map(([n, v, s]) => `<div class="kpi"><b>${v}</b><span>${n} · ${s}</span></div>`).join('');
+  $('#pKpis').innerHTML = [['Parcelas recebidas no período', rs.length, `${lin.length} equipe(s) · ${tiposR.join(', ') || '–'}`], ['Parcelas por equipe/dia', fmtN(rs.length / Math.max(1, equipeDias)), `${equipeDias} dia(s) de equipe`],
+    ['Tempo médio por parcela', hm(tempos.length ? tempos.reduce((s, x) => s + x, 0) / tempos.length : null), `${tempos.length} parcela(s) com tempo`]]
+    .map(([n, v, s]) => `<div class="kpi"><b>${v}</b><span>${n} · ${esc(s)}</span></div>`).join('');
   const maxPd = Math.max(...lin.map(o => o.pd), 1);
-  $('#pTab').innerHTML = `<thead><tr><th>Equipe</th><th class="r">Parcelas</th><th class="r">Dias</th><th>Parcelas/dia</th><th class="r">Fustes</th><th class="r">Fustes/dia</th><th class="r">Alturas</th><th class="r">Tempo médio/parcela</th><th>Última coleta</th></tr></thead><tbody>` +
-    lin.map(o => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${cor(o.e)};margin-right:6px"></i>${esc(o.e)}</td><td class="r">${o.parc}</td><td class="r">${o.nd}</td><td><span class="rk" style="width:${Math.round(o.pd / maxPd * 120)}px"></span>${fmtN(o.pd)}</td><td class="r">${o.fustes}</td><td class="r">${fmtN(o.fd, 0)}</td><td class="r">${o.alturas}</td><td class="r">${hm(o.tm)}</td><td>${dBr(o.ult)}</td></tr>`).join('') + '</tbody>';
-  // por fazenda: recebidas x programadas
+  $('#pTab').innerHTML = `<thead><tr><th>Equipe</th><th class="r">Parcelas</th>${tiposR.map(t => `<th class="r">${tagTipo(t)}</th>`).join('')}<th class="r">Dias</th><th>Parcelas/dia</th><th class="r">Tempo médio/parcela</th><th>Última coleta</th></tr></thead><tbody>` +
+    lin.map(o => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${cor(o.e)};margin-right:6px"></i>${esc(o.e)}</td><td class="r">${o.parc}</td>${tiposR.map(t => `<td class="r">${o.tp[t] || '–'}</td>`).join('')}<td class="r">${o.nd}</td><td><span class="rk" style="width:${Math.round(o.pd / maxPd * 120)}px"></span>${fmtN(o.pd)}</td><td class="r">${hm(o.tm)}</td><td>${dBr(o.ult)}</td></tr>`).join('') + '</tbody>';
+  // por fazenda e tipo: realizado x programado
   const pf = {};
-  rs.forEach(r => { const o = pf[r.p] = pf[r.p] || { f: r.f || r.p, n: 0, eq: new Set() }; o.n++; o.eq.add(r.e || '—'); });
-  $('#pFaz').innerHTML = `<thead><tr><th>Fazenda</th><th class="r">Recebidas</th><th class="r">Programadas</th><th>Andamento</th><th>Equipes</th></tr></thead><tbody>` +
-    Object.entries(pf).sort((a, b) => b[1].n - a[1].n).map(([id, o]) => { const pg = TRAB.itens.filter(i => i.p === id).length; return `<tr><td>${esc(o.f)}</td><td class="r">${o.n}</td><td class="r">${pg || '–'}</td><td>${pg ? barra(Math.min(o.n, pg), pg) + ' ' + pct(Math.min(o.n, pg), pg) : 'fora da programação'}</td><td>${esc([...o.eq].join(', '))}</td></tr>`; }).join('') + '</tbody>';
+  prog.forEach(i => { const k = i.p + '|' + i.t, o = pf[k] = pf[k] || { f: i.f, t: i.t, n: 0, r: 0, eq: new Set() }; o.n++; const r = rec(i); if (r) { o.r++; o.eq.add(r.e || '—'); } });
+  $('#pFaz').innerHTML = `<thead><tr><th>Fazenda</th><th>Tipo</th><th class="r">Realizado</th><th class="r">Pendente</th><th>Andamento</th><th>Equipes</th></tr></thead><tbody>` +
+    Object.values(pf).sort((a, b) => a.r / a.n - b.r / b.n || a.f.localeCompare(b.f)).map(o => `<tr><td>${esc(o.f)}</td><td>${tagTipo(o.t)}</td><td class="r">${o.r}</td><td class="r">${o.n - o.r}</td><td>${barra(o.r, o.n)} ${pct(o.r, o.n)}</td><td>${esc([...o.eq].join(', ') || '–')}</td></tr>`).join('') + '</tbody>';
   // gráfico: parcelas por dia, empilhado por equipe
   const dias = [...new Set(rs.map(diaDe).filter(Boolean))].sort();
   const mat = dias.map(d => { const o = {}; rs.filter(r => diaDe(r) === d).forEach(r => { const e = r.e || '—'; o[e] = (o[e] || 0) + 1; }); return o; });
@@ -392,10 +426,10 @@ function produtividade() {
   draw();
   if (!produtividade.ro) { produtividade.ro = new ResizeObserver(() => { if (abaAtual === 'prod') produtividade(); }); produtividade.ro.observe($('#pFig')); }
 }
-['#pDe', '#pAte', '#pEq', '#pFz'].forEach(s => $(s).addEventListener('change', produtividade));
+['#pMes', '#pTp', '#pFz', '#pDe', '#pAte', '#pEq'].forEach(s => $(s).addEventListener('change', produtividade));
 $('#pXls').onclick = () => {
   const rs = dadosProd();
-  const lin = rs.map(r => ({ Equipe: r.e, Fazenda: r.f || r.p, CD_FAZENDA: r.p, Talhao: r.c, Parcela: r.n, Tipo: r.t, Inicio: r.di, Final: r.df, Minutos: minutos(r.di, r.df) != null ? Math.round(minutos(r.di, r.df)) : null, Covas: r.cv, Fustes: r.q, Alturas: r.h, Falhas: r.fa, Arquivo: r.a }));
+  const lin = rs.map(r => { const it = itemDe(r); return { Equipe: r.e, Tipo: r.t, Mes: it ? nomeMes(it.m) : 'fora da programação', Fazenda: r.f || r.p, CD_FAZENDA: r.p, Talhao: r.c, Parcela: r.n, Inicio: r.di, Final: r.df, Minutos: minutos(r.di, r.df) != null ? Math.round(minutos(r.di, r.df)) : null, Arquivo: r.a }; });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lin.length ? lin : [{ aviso: 'sem dados no filtro' }]), 'Parcelas');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); a.download = `produtividade_${new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
