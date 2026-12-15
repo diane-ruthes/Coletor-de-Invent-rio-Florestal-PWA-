@@ -66,6 +66,10 @@ td.r,th.r{text-align:right}
 .msg.ok{background:#e6f4ea;color:var(--ok)}.msg.err{background:var(--warnbg);color:var(--warn)}
 .leaflet-tooltip.lbl{background:none;border:0;box-shadow:none;padding:0;font-weight:800;font-size:11px;color:#123d2a}.leaflet-tooltip.lbl::before{display:none}
 
+.passo{counter-increment:p;display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;align-items:start;margin:10px 0}
+.passo::before{content:counter(p);width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-weight:800}
+#passos{counter-reset:p;background:var(--lg);border-radius:10px;padding:6px 14px 12px;margin-top:12px}
+kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;font:13px/1.6 ui-monospace,Consolas,monospace}
 .pn{display:inline-block;min-width:26px;padding:1px 5px;margin:1px;border-radius:6px;border:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}.pn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .abas{display:flex;gap:4px;margin-bottom:14px;border-bottom:2px solid var(--line)}
 .abas button{border:0;background:none;padding:10px 16px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
@@ -147,21 +151,18 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <section class="pg" id="pg-pub" hidden>
   <div style="max-width:560px">
   <div class="card"><h2>Publicar para as equipes</h2>
-    <p class="mut" style="margin-top:0">Publica o arquivo <code>programacao.json</code> no repositório. Os celulares recebem a programação na próxima vez que abrirem o app com internet.</p>
+    <p class="mut" style="margin-top:0">Grava a programação (e os retornos importados) no site. Os celulares recebem na próxima vez que abrirem o app com internet.</p>
     <label class="f">E-mail que recebe os dados das equipes<input id="emailEq" type="email" placeholder="nome@empresa.com.br"></label>
-    <label class="f">Repositório<input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"></label>
-    <label class="f">Token do GitHub<input id="token" type="password" placeholder="github_pat_…" autocomplete="off"></label>
-    <label class="mut" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px"><input type="checkbox" id="lembrar" checked> Lembrar o token neste computador</label>
     <button class="btn pri w" id="pub" disabled>Publicar programação</button>
-    <button class="btn w" id="baixar" style="margin-top:8px">Baixar programacao.json</button>
     <div id="pubMsg"></div>
-    <details style="margin-top:12px"><summary class="mut" style="cursor:pointer">Como criar o token (uma vez só)</summary>
-      <ol class="mut" style="padding-left:18px">
-        <li>No GitHub, abra Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li>
-        <li>Em <b>Repository access</b>, escolha <i>Only select repositories</i> e marque o repositório do coletor.</li>
-        <li>Em <b>Permissions → Repository permissions → Contents</b>, escolha <i>Read and write</i>.</li>
-        <li>Gere, copie e cole aqui. Sem token, use "Baixar programacao.json" e suba o arquivo no repositório pelo site do GitHub.</li>
-      </ol></details>
+    <div id="passos" hidden></div>
+    <details style="margin-top:14px"><summary class="mut" style="cursor:pointer">Opções avançadas</summary>
+      <label class="f" style="margin-top:10px">Repositório<input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"></label>
+      <label class="f">Token do GitHub (opcional: publica com um clique, sem abrir o GitHub)<input id="token" type="password" placeholder="github_pat_…" autocomplete="off"></label>
+      <label class="mut" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px"><input type="checkbox" id="lembrar" checked> Lembrar o token neste computador</label>
+      <button class="btn w" id="baixar">Baixar programacao.json</button>
+      <p class="mut">Para criar um token: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token; Repository access: só este repositório; Permissions → Contents: Read and write.</p>
+    </details>
   </div>
   </div>
 </section>
@@ -373,7 +374,7 @@ function mostrar(pg) {
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
 window.addEventListener('hashchange', () => mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1))));
-$('#pubTop').onclick = () => { if ($('#token').value.trim()) $('#pub').click(); else { mostrar('pub'); msg('Informe o token do GitHub para publicar (ou use "Baixar programacao.json").'); } };
+$('#pubTop').onclick = () => { mostrar('pub'); $('#pub').click(); };
 function desenharRet() {
   const rs = TRAB.recebidas.slice().sort((x, y) => (y.r || '').localeCompare(x.r || '') || (y.df || '').localeCompare(x.df || ''));
   $('#retN').textContent = rs.length ? `(${rs.length})` : '';
@@ -540,7 +541,7 @@ const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
   const repo = $('#repo').value.trim(), tok = $('#token').value.trim();
-  if (!tok) return msg('Informe o token do GitHub (ou use "Baixar programacao.json").');
+  if (!tok) return publicarSemToken();
   try { if ($('#lembrar').checked) { localStorage.setItem('adm_tok', tok); localStorage.setItem('adm_repo', repo); } else localStorage.removeItem('adm_tok'); } catch (e) {}
   $('#pub').disabled = true; msg('Publicando…', true);
   try {
@@ -559,6 +560,34 @@ $('#baixar').onclick = () => {
   document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
   msg('Arquivo baixado. No GitHub, use Add file → Upload files e envie com o mesmo nome (programacao.json).', true);
 };
+// ---------- publicar sem token: copia a programação e abre o editor do GitHub (onde a usuária já está logada) ----------
+let espera = null;
+function publicarSemToken() {
+  const repo = $('#repo').value.trim(), corpo = json(), marca = JSON.parse(corpo).atualizado;
+  const copiar = () => navigator.clipboard.writeText(corpo).then(() => true).catch(() => false);
+  copiar().then(ok => {
+    $('#passos').hidden = false;
+    $('#passos').innerHTML = `
+      <div class="passo"><div>${ok ? '<b>Programação copiada ✓</b>' : '<b>Não consegui copiar sozinho.</b> Clique em "Copiar de novo".'} Abri o arquivo <code>programacao.json</code> numa nova aba do GitHub.</div></div>
+      <div class="passo"><div>Na aba do GitHub, clique dentro do texto, aperte <kbd>Ctrl</kbd>+<kbd>A</kbd> (selecionar tudo) e depois <kbd>Ctrl</kbd>+<kbd>V</kbd> (colar).</div></div>
+      <div class="passo"><div>Clique no botão verde <b>Commit changes…</b> e de novo em <b>Commit changes</b>.</div></div>
+      <div class="passo"><div>Volte para esta página: em 1–2 minutos aparece "Publicado ✓" aqui sozinho.</div></div>
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="copiaDeNovo">Copiar de novo</button><a class="btn sm" href="https://github.com/${esc(repo)}/edit/main/programacao.json" target="_blank" rel="noopener">Abrir o GitHub de novo</a></div>`;
+    $('#copiaDeNovo').onclick = () => copiar().then(k => toastMsg(k ? 'Copiado ✓' : 'Não foi possível copiar'));
+  });
+  window.open(`https://github.com/${repo}/edit/main/programacao.json`, '_blank', 'noopener');
+  msg('Aguardando você salvar no GitHub…', true);
+  // confere o site até a nova programação aparecer
+  clearInterval(espera); let n = 0;
+  espera = setInterval(async () => {
+    if (++n > 80) { clearInterval(espera); return msg('Ainda não vi a programação nova no site. Se já salvou no GitHub, recarregue a página em alguns minutos.'); }
+    try {
+      const d = await fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
+      if (d && d.atualizado === marca) { clearInterval(espera); PUB = d; alterado = false; infoPub(); desenhar(); $('#passos').hidden = true; msg('Publicado ✓ Os celulares recebem ao abrir o app com internet.', true); }
+    } catch (e) {}
+  }, 15000);
+}
+function toastMsg(t) { const el = document.createElement('div'); el.className = 'msg ok'; el.textContent = t; $('#passos').appendChild(el); setTimeout(() => el.remove(), 2500); }
 function infoPub() { $('#pubInfo').textContent = PUB.atualizado ? `Publicada em ${PUB.atualizado.split(' ')[0].split('-').reverse().join('/')} ${PUB.atualizado.split(' ')[1] || ''} · ${PUB.itens.length} parcelas` : 'Nenhuma programação publicada'; }
 
 // ---------- arquivo: arrastar / escolher ----------
