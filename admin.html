@@ -540,20 +540,25 @@ $('#emailEq').oninput = () => { alterado = true; $('#pub').disabled = false; $('
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
-  const repo = $('#repo').value.trim(), tok = $('#token').value.trim();
+  const repo = $('#repo').value.trim(), tok = $('#token').value.replace(/\s+/g, '');
   if (!tok) return publicarSemToken();
   try { if ($('#lembrar').checked) { localStorage.setItem('adm_tok', tok); localStorage.setItem('adm_repo', repo); } else localStorage.removeItem('adm_tok'); } catch (e) {}
   $('#pub').disabled = true; msg('Publicando…', true);
   try {
     const url = `https://api.github.com/repos/${repo}/contents/programacao.json`, h = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' };
-    let sha; const g = await fetch(url + '?ref=main', { headers: h, cache: 'no-store' });
+    // sem a opção cache: o navegador acrescentaria cabeçalhos que a API do GitHub recusa ("Failed to fetch")
+    let sha; const g = await fetch(url + '?ref=main&t=' + Date.now(), { headers: h });
     if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error('GitHub respondeu ' + g.status + (g.status === 401 ? ' (token inválido ou expirado)' : ''));
     const corpo = json();
     const r = await fetch(url, { method: 'PUT', headers: h, body: JSON.stringify({ message: `Programação atualizada (${new Set(TRAB.itens.map(i => i.m)).size} meses, ${TRAB.itens.length} parcelas)`, content: b64(corpo), sha, branch: 'main' }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(`GitHub respondeu ${r.status}: ${e.message || ''}${r.status === 403 || r.status === 404 ? ' (o token precisa de Contents: Read and write neste repositório)' : ''}`); }
     PUB = JSON.parse(corpo); alterado = false; infoPub(); desenhar();
     msg('Publicado ✓ Em 1–2 minutos o GitHub atualiza o site; os celulares recebem ao abrir o app com internet.', true);
-  } catch (e) { msg(esc(e.message)); $('#pub').disabled = false; }
+  } catch (e) {
+    $('#pub').disabled = false;
+    if (e instanceof TypeError) { msg('Não foi possível falar com o GitHub por este computador (rede da empresa, antivírus ou bloqueador). Usei o jeito sem token:'); publicarSemToken(); }
+    else msg(esc(e.message));
+  }
 };
 $('#baixar').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json()], { type: 'application/json' })); a.download = 'programacao.json';
