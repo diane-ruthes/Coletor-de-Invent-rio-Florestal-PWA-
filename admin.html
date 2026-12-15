@@ -70,6 +70,18 @@ td.r,th.r{text-align:right}
 .passo::before{content:counter(p);width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-weight:800}
 #passos{counter-reset:p;background:var(--lg);border-radius:10px;padding:6px 14px 12px;margin-top:12px}
 kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;font:13px/1.6 ui-monospace,Consolas,monospace}
+.dbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.dbar label.f{margin:0;min-width:180px}
+.dnav{display:flex;gap:6px;align-items:center}.dnav input{min-height:36px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-weight:700}
+.dgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}@media(max-width:1000px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+#dMap{height:52vh;min-height:360px;border-radius:12px;border:1px solid var(--line);overflow:hidden;margin-bottom:12px;background:#dfe6dc}
+.eqc{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.eqc.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--acc)}
+.eqc b{display:flex;align-items:center;gap:8px;font-size:15px}.eqc b i{width:14px;height:14px;border-radius:50%;flex:none}
+.eqc .mut{display:block;margin-top:2px}
+.ch{display:inline-grid;place-items:center;min-width:34px;height:30px;padding:0 6px;margin:2px;border-radius:8px;border:2px solid var(--line);background:#fff;font-weight:700;font-size:13px;cursor:pointer}
+.ch.feita{background:#e6f4ea;border-color:#9bc7a6;color:#1f7a3f;text-decoration:line-through;cursor:default}
+.tal{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.tal:first-child{border-top:0}
+.tal .nm{width:150px;flex:none;font-size:13px}.tal .nm b{display:block;font-size:14px}
 .pn{display:inline-block;min-width:26px;padding:1px 5px;margin:1px;border-radius:6px;border:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}.pn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .abas{display:flex;gap:4px;margin-bottom:14px;border-bottom:2px solid var(--line)}
 .abas button{border:0;background:none;padding:10px 16px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
@@ -95,6 +107,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <nav class="side" id="side">
   <button data-pg="prog" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Programação</b><small>Subir cronograma e ver parcelas</small></span></button>
   <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
+  <button data-pg="dist"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/><path d="M19 4l2 2-4 4"/></svg><span><b>Distribuição do dia</b><small>Parcelas de cada equipe</small></span></button>
   <button data-pg="prod"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Produtividade</b><small>Realizado, pendente e equipes</small></span></button>
   <button data-pg="pub"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></svg><span><b>Publicar</b><small>Enviar para os celulares e ajustes</small></span></button>
 </nav>
@@ -138,6 +151,26 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   </div>
     </div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Parcelas recebidas <span class="mut" id="retN"></span></h2><div class="tbl" style="padding:0 16px 14px;max-height:70vh;overflow:auto"><table id="retTab"></table></div></div>
+  </div>
+</section>
+<section class="pg" id="pg-dist" hidden>
+  <div class="card dbar">
+    <div class="dnav"><button class="btn sm" id="dAnt" aria-label="Dia anterior">◀</button><input type="date" id="dData"><button class="btn sm" id="dProx" aria-label="Próximo dia">▶</button><button class="btn sm" id="dHoje">Hoje</button><button class="btn sm" id="dAmanha">Amanhã</button></div>
+    <label class="f">Programação<select id="dMes"></select></label><label class="f">Fazenda<select id="dFz"></select></label>
+    <label class="mut" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dSoPend" checked> Só pendentes</label>
+    <span id="dSalvo" class="mut"></span>
+  </div>
+  <div id="dAviso"></div>
+  <div class="dgrid">
+    <div>
+      <p class="mut" style="margin:0 0 6px">1. Escolha a equipe · 2. Toque nas parcelas (mapa ou lista) para dar a ela</p>
+      <div id="dEq"></div>
+      <div class="card" style="padding:12px"><div style="display:grid;gap:8px"><button class="btn sm" id="dRepetir">Trazer pendentes do dia anterior</button><button class="btn sm" id="dTexto">Copiar texto para WhatsApp</button><button class="btn sm dan" id="dLimpar">Limpar o dia</button></div></div>
+    </div>
+    <div>
+      <div id="dMap"></div>
+      <div id="dLista"></div>
+    </div>
   </div>
 </section>
 <section class="pg" id="pg-prod" hidden>
@@ -373,14 +406,14 @@ const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString(
 const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
 const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
 let abaAtual = 'prog';
-const PAGINAS = { prog: 'programacao', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
+const PAGINAS = { prog: 'programacao', dist: 'distribuicao', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
 function mostrar(pg) {
   if (!PAGINAS[pg]) pg = 'prog';
   abaAtual = pg;
   document.querySelectorAll('#side button').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
   if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
-  if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet();
+  if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet();
   window.scrollTo(0, 0);
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
@@ -619,10 +652,138 @@ function toastFuso() { if (NOVOS.length) $('#lido').insertAdjacentHTML('beforeen
 
 // ---------- início: carrega a programação publicada ----------
 try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_repo'); if (t) $('#token').value = t; if (r) $('#repo').value = r; } catch (e) {}
+// ---------- distribuição diária das parcelas por equipe ----------
+// guardada no banco em config/dist_AAAA-MM-DD = { data, equipes: { NOME: ['talhão|parcela|tipo', ...] } }
+let EQUIPES = [], DIST = { data: '', equipes: {} }, eqAtiva = '', dMapa = null, dCamada = null, tDist = null;
+const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const somaDia = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const kIt = i => i.c + '|' + i.n + '|' + i.t;
+const corEq = e => CEQ[Math.max(0, EQUIPES.indexOf(e)) % CEQ.length];
+fetch('equipes.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+  EQUIPES = [...new Set(t.replace(/^﻿/, '').split(/\r?\n/).map(s => s.split(/[;\t]/)[0].trim().replace(/\s+/g, ' ').toUpperCase()).filter(s => s && norm(s) !== 'cdequipe'))];
+  if (!eqAtiva) eqAtiva = EQUIPES[0] || '';
+  if (abaAtual === 'dist') desenharDist();
+}).catch(() => {});
+function donoDe(k) { for (const [e, l] of Object.entries(DIST.equipes || {})) if (l.includes(k)) return e; return ''; }
+async function carregarDist(data) {
+  DIST = { data, equipes: {} };
+  if (FBA && FBA.adm) { try { const d = await FBA.db.collection('config').doc('dist_' + data).get(); if (d.exists) DIST = Object.assign({ data, equipes: {} }, d.data()); } catch (e) { $('#dAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }
+}
+function salvarDist() {
+  if (!FBA || !FBA.adm) return;
+  $('#dSalvo').textContent = 'Salvando…'; clearTimeout(tDist);
+  tDist = setTimeout(async () => {
+    try { await FBA.db.collection('config').doc('dist_' + DIST.data).set({ data: DIST.data, equipes: DIST.equipes, atualizado: agora() }); $('#dSalvo').textContent = 'Salvo ✓ (as equipes já veem no celular)'; }
+    catch (e) { $('#dSalvo').textContent = 'Erro ao salvar: ' + e.message; }
+  }, 600);
+}
+async function abrirDist() {
+  if (!$('#dData').value) $('#dData').value = hojeIso();
+  const meses = [...new Set(TRAB.itens.map(i => i.m + '~' + i.t))].sort();
+  const v = $('#dMes').value; $('#dMes').innerHTML = '<option value="">Toda a programação</option>' + meses.map(k => { const [m, t] = k.split('~'); return `<option value="${esc(k)}">${esc(t)} · ${esc(nomeMes(m))}</option>`; }).join('');
+  if (v) $('#dMes').value = v;
+  if (!FBA || !FBA.adm) { $('#dAviso').innerHTML = '<div class="msg err">Entre com seu e-mail (botão "Entrar" no topo) para montar e salvar a distribuição.</div>'; }
+  else $('#dAviso').innerHTML = '';
+  await carregarDist($('#dData').value);
+  if (!eqAtiva) eqAtiva = EQUIPES[0] || '';
+  desenharDist();
+}
+function itensDist() {
+  const mk = $('#dMes').value, fz = $('#dFz').value, so = $('#dSoPend').checked;
+  return TRAB.itens.filter(i => (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && (!so || !rec(i) || donoDe(kIt(i))));
+}
+function situacaoEquipe(e, data) {
+  const meus = (DIST.equipes[e] || []);
+  const feitosDia = TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data);
+  const feitosMeus = meus.filter(k => { const [c, n, t] = k.split('|'); return TRAB.recebidas.some(r => r.c === c && String(r.n) === n && r.t === t); }).length;
+  const ab = ABERTAS.filter(x => x.e === e && (x.di || '').slice(0, 10) === data).sort((x, y) => (y.di || '').localeCompare(x.di || ''))[0];
+  const ult = feitosDia.slice().sort((x, y) => (y.df || '').localeCompare(x.df || ''))[0];
+  let onde = '';
+  if (ab) onde = `Em coleta: ${ab.f || ab.p} · ${ab.c} P${ab.n} desde ${(ab.di || '').slice(11, 16)}`;
+  else if (ult) onde = `Última: ${ult.f || ult.p} · ${ult.c} P${ult.n} às ${(ult.df || '').slice(11, 16)}`;
+  return { n: meus.length, feitosMeus, feitosDia: feitosDia.length, onde, ab };
+}
+function desenharDist() {
+  if (!$('#dData').value) return;
+  indexarRecebidas();
+  const data = $('#dData').value;
+  // fazendas do filtro
+  const mk = $('#dMes').value, fzs = new Map(); TRAB.itens.filter(i => !mk || i.m + '~' + i.t === mk).forEach(i => fzs.set(i.p, i.f));
+  const vf = $('#dFz').value; $('#dFz').innerHTML = '<option value="">Todas</option>' + [...fzs.entries()].sort((x, y) => String(x[1]).localeCompare(y[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join(''); if ([...$('#dFz').options].some(o => o.value === vf)) $('#dFz').value = vf;
+  // equipes
+  // equipes com parcelas no dia aparecem primeiro
+  const nomes = [...new Set(EQUIPES.concat(Object.keys(DIST.equipes || {})))].sort((x, y) => ((DIST.equipes[y] || []).length > 0) - ((DIST.equipes[x] || []).length > 0) || EQUIPES.indexOf(x) - EQUIPES.indexOf(y));
+  $('#dEq').innerHTML = nomes.map(e => { const s = situacaoEquipe(e, data); return `<button class="eqc ${e === eqAtiva ? 'on' : ''}" data-eq="${esc(e)}"><b><i style="background:${corEq(e)}"></i>${esc(e)}<span style="flex:1"></span><span class="mut" style="margin:0">${s.n ? `${s.feitosMeus}/${s.n}` : ''}</span></b>
+    <span class="mut">${s.n ? `${s.n} parcela(s) no dia` : 'sem parcelas no dia'}${s.feitosDia ? ` · ${s.feitosDia} finalizada(s) hoje` : ''}</span>${s.onde ? `<span class="mut" style="color:${s.ab ? '#c24f00' : 'var(--ok)'}">${esc(s.onde)}</span>` : ''}</button>`; }).join('') || '<p class="mut">Lista de equipes não encontrada (equipes.txt).</p>';
+  // lista fazenda → talhão
+  const its = itensDist(), porF = {};
+  its.forEach(i => { (porF[i.p] = porF[i.p] || { f: i.f, tal: {} }).tal[i.c + '|' + i.t] = (porF[i.p].tal[i.c + '|' + i.t] || []).concat(i); });
+  $('#dLista').innerHTML = Object.keys(porF).length ? Object.entries(porF).sort((x, y) => String(x[1].f).localeCompare(y[1].f)).map(([pid, o]) => `<div class="card" style="padding:10px 14px"><h2 style="margin:0 0 4px">${esc(o.f)}</h2>${Object.entries(o.tal).sort().map(([k, l]) => `<div class="tal"><div class="nm"><b>${esc(l[0].c)}</b>${tagTipo(l[0].t)} <span class="mut">${dBr(l[0].di)}–${dBr(l[0].dx)}</span><br><button class="btn sm" data-tal="${esc(k)}" style="margin-top:4px">Talhão → equipe</button></div><div>${l.slice().sort((x, y) => x.n - y.n).map(i => { const d = donoDe(kIt(i)), r = rec(i); return `<span class="ch ${r ? 'feita' : ''}" data-k="${esc(kIt(i))}" title="${esc(r ? 'Medida' + (r.e ? ' por ' + r.e : '') : d ? 'Com ' + d : 'Sem equipe')}" style="${d && !r ? `background:${corEq(d)};border-color:${corEq(d)};color:#fff` : ''}">${esc(i.n)}</span>`; }).join('')}</div></div>`).join('')}</div>`).join('') : '<p class="mut">Nenhuma parcela neste filtro.</p>';
+  // mapa
+  if (!dMapa) { dMapa = L.map('dMap').setView([-20.5, -53.3], 8); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(dMapa); }
+  setTimeout(() => dMapa.invalidateSize(), 50);
+  if (dCamada) dCamada.remove(); dCamada = L.layerGroup().addTo(dMapa);
+  const pts = [];
+  its.forEach(i => {
+    if (i.la == null) return; pts.push([i.la, i.lo]); const d = donoDe(kIt(i)), r = rec(i);
+    L.circleMarker([i.la, i.lo], { radius: d ? 7 : 5, color: r ? '#1f7a3f' : '#fff', weight: r ? 3 : 1, fillColor: r ? '#e6f4ea' : d ? corEq(d) : '#ffffff', fillOpacity: .95 })
+      .bindTooltip(`${esc(i.f)}<br>${esc(i.c)} · P${esc(i.n)} · ${esc(i.t)}<br>${r ? 'Medida' : d ? 'Equipe: ' + esc(d) : 'Sem equipe'}`).on('click', () => alternar(kIt(i))).addTo(dCamada);
+  });
+  // onde as equipes estão: parcela em coleta ou a última finalizada no dia
+  nomes.forEach(e => { const s = situacaoEquipe(e, data), x = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0]; if (!x) return; const it = TRAB.itens.find(i => i.c === x.c && String(i.n) === String(x.n)); if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:11px;padding:2px 6px;border-radius:6px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 4px #0006">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 24] }) }).addTo(dCamada); });
+  if (pts.length && desenharDist.filtro !== $('#dMes').value + $('#dFz').value) { dMapa.fitBounds(pts, { padding: [20, 20] }); desenharDist.filtro = $('#dMes').value + $('#dFz').value; }
+}
+function alternar(k) {
+  if (!eqAtiva) return;
+  const [c, n, t] = k.split('|'); if (TRAB.recebidas.some(r => r.c === c && String(r.n) === n && r.t === t)) return;
+  const dono = donoDe(k);
+  Object.keys(DIST.equipes).forEach(e => DIST.equipes[e] = DIST.equipes[e].filter(x => x !== k));
+  if (dono !== eqAtiva) (DIST.equipes[eqAtiva] = DIST.equipes[eqAtiva] || []).push(k);
+  Object.keys(DIST.equipes).forEach(e => { if (!DIST.equipes[e].length) delete DIST.equipes[e]; });
+  salvarDist(); desenharDist();
+}
+$('#dEq').onclick = e => { const b = e.target.closest('[data-eq]'); if (b) { eqAtiva = b.dataset.eq; desenharDist(); } };
+$('#dLista').onclick = e => {
+  const ch = e.target.closest('[data-k]'), tb = e.target.closest('[data-tal]');
+  if (ch) alternar(ch.dataset.k);
+  if (tb && eqAtiva) {
+    const [c, t] = tb.dataset.tal.split('|'), ks = itensDist().filter(i => i.c === c && i.t === t && !rec(i)).map(kIt);
+    const todos = ks.every(k => donoDe(k) === eqAtiva);
+    ks.forEach(k => { Object.keys(DIST.equipes).forEach(x => DIST.equipes[x] = DIST.equipes[x].filter(y => y !== k)); if (!todos) (DIST.equipes[eqAtiva] = DIST.equipes[eqAtiva] || []).push(k); });
+    Object.keys(DIST.equipes).forEach(x => { if (!DIST.equipes[x].length) delete DIST.equipes[x]; });
+    salvarDist(); desenharDist();
+  }
+};
+const trocarDia = async d => { $('#dData').value = d; await carregarDist(d); $('#dSalvo').textContent = ''; desenharDist(); };
+$('#dData').onchange = () => trocarDia($('#dData').value);
+$('#dAnt').onclick = () => trocarDia(somaDia($('#dData').value, -1));
+$('#dProx').onclick = () => trocarDia(somaDia($('#dData').value, 1));
+$('#dHoje').onclick = () => trocarDia(hojeIso());
+$('#dAmanha').onclick = () => trocarDia(somaDia(hojeIso(), 1));
+['#dMes', '#dFz', '#dSoPend'].forEach(s => $(s).addEventListener('change', desenharDist));
+$('#dRepetir').onclick = async () => {
+  if (!FBA || !FBA.adm) return;
+  const ant = somaDia(DIST.data, -1), d = await FBA.db.collection('config').doc('dist_' + ant).get();
+  if (!d.exists) { $('#dSalvo').textContent = `Não há distribuição em ${dBr(ant)}.`; return; }
+  let n = 0;
+  Object.entries(d.data().equipes || {}).forEach(([e, l]) => l.forEach(k => { const [c, nn, t] = k.split('|'); if (TRAB.recebidas.some(r => r.c === c && String(r.n) === nn && r.t === t) || donoDe(k)) return; (DIST.equipes[e] = DIST.equipes[e] || []).push(k); n++; }));
+  salvarDist(); desenharDist(); $('#dSalvo').textContent = `${n} parcela(s) pendente(s) trazida(s) de ${dBr(ant)}.`;
+};
+$('#dLimpar').onclick = () => { if (confirmarTexto(`Tirar todas as parcelas das equipes em ${dBr(DIST.data)}?`)) { DIST.equipes = {}; salvarDist(); desenharDist(); } };
+$('#dTexto').onclick = () => {
+  const linhas = [`Programação ${dBr(DIST.data)}`];
+  Object.entries(DIST.equipes).sort().forEach(([e, l]) => {
+    linhas.push('', `*${e}* (${l.length})`);
+    const porT = {}; l.forEach(k => { const [c, n, t] = k.split('|'), it = TRAB.itens.find(i => i.c === c && String(i.n) === n && i.t === t); const ch = (it ? it.f + ' – ' : '') + c + ' ' + t; (porT[ch] = porT[ch] || []).push(+n); });
+    Object.entries(porT).sort().forEach(([ch, ns]) => linhas.push(`${ch}: P ${ns.sort((x, y) => x - y).join(', ')}`));
+  });
+  navigator.clipboard.writeText(linhas.join('\n')).then(() => { $('#dSalvo').textContent = 'Texto copiado ✓ cole no WhatsApp'; }).catch(() => { $('#dSalvo').textContent = 'Não foi possível copiar'; });
+};
+
 // ---------- banco de dados (Firebase) ----------
 let FBA = null;   // { db, auth, adm, user }
 const ehAdmin = u => u && u.email && (!window.ADMIN_EMAIL || u.email.toLowerCase() === String(window.ADMIN_EMAIL).toLowerCase());
-let EMCOLETA = 0, desligarStatus = null;
+let EMCOLETA = 0, desligarStatus = null, ABERTAS = [];
 function iniciarFirebaseAdm() {
   if (!window.FIREBASE_CONFIG || !window.firebase) return;
   firebase.initializeApp(window.FIREBASE_CONFIG);
@@ -633,7 +794,7 @@ function iniciarFirebaseAdm() {
     $('#fbBtn').textContent = FBA.user ? 'Sair' : 'Entrar'; $('#fbUser').hidden = !FBA.user; $('#fbUser').textContent = FBA.user ? FBA.user.email : '';
     $('#cNuvem').hidden = !FBA.adm;
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
-    if (FBA.adm) { await carregarNuvemAdm(); ouvirStatus(); }
+    if (FBA.adm) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
   });
 }
@@ -661,7 +822,8 @@ function ouvirStatus() {
     // a mesma parcela medida por dois celulares: fica a finalização mais recente
     const porChave = new Map(); fin.forEach(x => { const k = x.c + '|' + x.n + '|' + x.t, o = porChave.get(k); if (!o || (x.df || '') > (o.df || '')) porChave.set(k, x); });
     TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
-    EMCOLETA = abertas.length;
+    EMCOLETA = abertas.length; ABERTAS = abertas;
+    if (abaAtual === 'dist') desenharDist();
     $('#nvInfo').innerHTML = `<b>${TRAB.recebidas.length}</b> parcela(s) finalizada(s) recebida(s) automaticamente · <b>${EMCOLETA}</b> em coleta nos celulares.`;
     const fzs = new Map(); snap.forEach(d => { const x = d.data(); if (x.a === 'app') fzs.set(x.p, x.f || x.p); });
     const v = $('#nvFz').value; $('#nvFz').innerHTML = [...fzs.entries()].sort((p, q) => String(p[1]).localeCompare(q[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('') || '<option value="">Nenhuma coleta ainda</option>'; if ([...$('#nvFz').options].some(o => o.value === v)) $('#nvFz').value = v;

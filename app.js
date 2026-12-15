@@ -151,13 +151,15 @@ async function sincronizar(avisar) {
       const nv = FB ? await lerNuvem().catch(e => { console.warn(e); return null; }) : null;
       if (nv) { if (!PROG || PROG.hash !== nv.hash) { const novo = !PROG || PROG.itens.length !== nv.itens.length; PROG = nv; RHASH = null; dbPut('prog', PROG); if (novo) msgs.push(`programação (${PROG.itens.length} parcelas)`); } throw 'ok'; }
       const t = await buscarTxt('programacao.json'), h = hashTxt(t);
-      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '', lotes: d.lotes || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
+      if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '', lotes: d.lotes || [], dist: d.dist || null }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
     } catch (e) {}
   } finally { sincronizando = false; }
   if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p) render(); }
   else if (avisar) toast(navigator.onLine ? 'Cadastro já está atualizado' : 'Sem internet: usando o cadastro salvo');
 }
 window.addEventListener('online', () => sincronizar(false));
+// ao voltar para o app, busca programação e distribuição do dia atualizadas
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(false); });
 
 // ---------- Firebase: envio automático das coletas e programação central ----------
 // Ativa quando firebase-config.js tiver a configuração do projeto. Sem ela, o app funciona como antes (Excel e programacao.json).
@@ -232,7 +234,8 @@ async function lerNuvem() {
   const mapa = new Map(rec.map(r => [r.id, r]));
   q.forEach(d => { const x = d.data(); const t = x.ts ? x.ts.toMillis() : 0; if (t > maxTs) maxTs = t; if (x.st === 'F') mapa.set(d.id, { id: d.id, c: x.c, n: x.n, t: x.t, e: x.e, d: x.d }); else mapa.delete(d.id); });
   rec = [...mapa.values()];
-  return { hash: 'fb_' + atual + '_' + maxTs + '_' + rec.length, fb: true, fbTs: maxTs, atualizado: atual, itens, lotes, recebidas: rec, email: cfg.exists ? (cfg.data().email || '') : '' };
+  let dist = null; try { const dd = await FB.db.collection('config').doc('dist_' + hoje()).get(); if (dd.exists) dist = dd.data(); } catch (e) {}
+  return { hash: 'fb_' + atual + '_' + maxTs + '_' + rec.length + '_' + (dist ? dist.atualizado || '' : ''), fb: true, fbTs: maxTs, atualizado: atual, itens, lotes, recebidas: rec, email: cfg.exists ? (cfg.data().email || '') : '', dist };
 }
 
 // ---------- toast / diálogos ----------
@@ -288,6 +291,7 @@ function render() {
   if (rota.p) return vParcela(rota.p, rota.aba || 'dados');
   if (rota.t) return vTalhao(rota.t);
   if (rota.f) return vFazenda(rota.f);
+  if (rota.hoje !== undefined) return vHoje();
   if (rota.pf) return vProgFazenda(rota.pf);
   if (rota.mes) return vProgMes(rota.mes);
   if (rota.livre !== undefined) return vInicio();
@@ -446,7 +450,8 @@ function vColeta() {
   // um cartão por mês e tipo (IPC e IFC ficam separados)
   itens.forEach(it => { const k = it.m + '~' + it.t; (meses[k] = meses[k] || []).push(it); });
   const ks = Object.keys(meses).sort();
-  app.innerHTML = `${ks.length ? ks.map(k => {
+  const mh = minhasHoje(), mf = mh.filter(feita).length;
+  app.innerHTML = `${mh.length ? `<button class="home pri" id="hHoje" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>Minhas parcelas de hoje</b><small>${mf} de ${mh.length} medidas · ${[...new Set(mh.map(i => i.f))].length} fazenda(s)</small></span></button><p class="mut" style="margin:0 0 8px">Programação completa:</p>` : ''}${ks.length ? ks.map(k => {
       const [m, t] = k.split('~'), l = meses[k], f = l.filter(feita).length, fz = new Set(l.map(it => it.p)).size;
       const ult = ((PROG && PROG.lotes) || []).filter(x => x.m === m && x.t === t).sort((a, b) => a.data.localeCompare(b.data)).pop();
       const novas = ult ? l.filter(it => it.l === ult.id).length : 0;
@@ -456,6 +461,7 @@ function vColeta() {
     ${PROG && PROG.atualizado ? `<p class="mut">Programação publicada em ${esc(PROG.atualizado.slice(0, 10).split('-').reverse().join('/') + ' ' + PROG.atualizado.slice(11))}.</p>` : ''}`;
   app.onclick = e => { const b = e.target.closest('[data-m]'); if (b) ir('#mes=' + b.dataset.m); };
   $('#livre').onclick = () => ir('#livre');
+  const hh = $('#hHoje'); if (hh) hh.onclick = () => ir('#hoje');
   const sy = $('#sync'); if (sy) sy.onclick = () => sincronizar(true);
 }
 function vProgMes(mt) {
@@ -495,31 +501,14 @@ function vProgFazenda(chaveRota) {
   l.forEach(it => { (tal[it.c] = tal[it.c] || []).push(it); });
   const hj = hoje();
   app.innerHTML = `<div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
-    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Branco = pendente · laranja = em coleta · verde = concluída neste celular · cinza = já medida (recebida no escritório).</p>
+    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Contorno laranja = da sua equipe hoje. Branco = pendente · laranja = em coleta · verde = concluída neste celular · cinza = já medida (recebida no escritório).</p>
     ${Object.entries(tal).map(([c, its]) => {
       const t = talhaoCad(c) || {}, it0 = its[0], venc = it0.dx && it0.dx < hj;
       return `<div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1"><h2 style="margin:0">Talhão ${esc(t.talhao || c)} <span class="mut">· ${esc(it0.t)}</span></h2>
         <span class="mut">${esc(c)} · ${fmt(t.area, 2)} ha · ${esc(t.matgen || '')}</span><br><span class="mut ${venc ? '' : ''}">Medir entre ${dBr(it0.di)} e ${dBr(it0.dx)} (ideal ${dBr(it0.dm)})</span>${venc ? '<div class="alert">Prazo vencido</div>' : ''}</div></div>
-        <div class="codes" style="margin-top:10px">${its.map(it => { const st = statusIt(it); return `<button class="chip pp ${st}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`; }).join('')}</div></div>`;
+        <div class="codes" style="margin-top:10px">${its.map(it => { const st = statusIt(it); return `<button class="chip pp ${st} ${ehMinha(it) ? 'minha' : ''}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`; }).join('')}</div></div>`;
     }).join('')}`;
-  const abrir = it => {
-    let p = parcelaLocal(it);
-    const r = recebida(it);
-    if (!p && r) {
-      confirmar(`A parcela ${it.n} do talhão ${it.c} já foi medida${r.e ? ' pela equipe ' + r.e : ''}${r.d ? ' em ' + dBr(r.d) : ''} e recebida no escritório. Abrir para medir de novo?`, 'Abrir mesmo assim').then(ok => { if (ok) abrirNova(it); });
-      return;
-    }
-    if (!p) return abrirNova(it);
-    ir('#p=' + p.id + (p.status === 'P' ? '&aba=nav' : '&aba=covas'));
-  };
-  const abrirNova = it => {
-    {
-      if (S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n)) return toast('Já existe essa parcela com outro tipo neste celular.');
-      const p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx } });
-      toast(`Parcela ${it.n} criada · equipe ${S.params.equipe}`);
-      ir('#p=' + p.id + '&aba=nav');
-    }
-  };
+  const abrir = abrirItem;
   app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrir(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
   mapa = criarMapa($('#map'));
   const pts = [];
@@ -528,6 +517,42 @@ function vProgFazenda(chaveRota) {
     L.circleMarker([it.la, it.lo], { radius: 10, color: '#123d2a', weight: 2, fillColor: corStatus(statusIt(it)), fillOpacity: 1 }).addTo(mapa)
       .bindTooltip(String(it.n), { permanent: true, direction: 'center', className: 'lbl' }).on('click', () => abrir(it));
   });
+  if (pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+}
+
+function abrirItem(it) {
+  const p = parcelaLocal(it), r = recebida(it);
+  if (!p && r) {
+    confirmar(`A parcela ${it.n} do talhão ${it.c} já foi medida${r.e ? ' pela equipe ' + r.e : ''}${r.d ? ' em ' + dBr(r.d) : ''} e recebida no escritório. Abrir para medir de novo?`, 'Abrir mesmo assim').then(ok => { if (ok) abrirNovaItem(it); });
+    return;
+  }
+  if (!p) return abrirNovaItem(it);
+  ir('#p=' + p.id + (p.status === 'P' ? '&aba=nav' : '&aba=covas'));
+}
+function abrirNovaItem(it) {
+  if (S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n)) return toast('Já existe essa parcela com outro tipo neste celular.');
+  const p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx } });
+  toast(`Parcela ${it.n} criada · equipe ${S.params.equipe}`);
+  ir('#p=' + p.id + '&aba=nav');
+}
+// parcelas distribuídas para a minha equipe hoje (montadas pelo escritório)
+const minhasHoje = () => { const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !S.params.equipe) return []; const ks = (d.equipes || {})[S.params.equipe] || []; return ks.map(k => { const [c, n, t] = k.split('|'); return PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t); }).filter(Boolean); };
+const ehMinha = it => minhasHoje().some(x => x === it);
+function vHoje() {
+  const l = minhasHoje().slice().sort((a, b) => String(a.f).localeCompare(b.f) || a.c.localeCompare(b.c) || a.n - b.n);
+  topo('Minhas parcelas de hoje', `Equipe ${S.params.equipe} · ${hoje().split('-').reverse().join('/')}`, true);
+  if (!l.length) { app.innerHTML = '<div class="card empty"><h2>Nenhuma parcela distribuída para hoje</h2><p class="mut">Use a programação completa para escolher outras parcelas.</p></div>'; return; }
+  const feitas = l.filter(feita).length, porT = {};
+  l.forEach(it => { const k = it.f + '|' + it.c + '|' + it.t; (porT[k] = porT[k] || []).push(it); });
+  app.innerHTML = `<div class="card"><span class="mut">Progresso do dia</span><div class="big">${feitas} / ${l.length} parcelas</div><div class="bar"><i style="width:${feitas / l.length * 100}%"></i></div></div>
+    <div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
+    ${Object.entries(porT).map(([k, its]) => { const t = talhaoCad(its[0].c) || {}; return `<div class="card"><h2 style="margin:0">${esc(its[0].f)}</h2><span class="mut">Talhão ${esc(t.talhao || its[0].c)} · ${esc(its[0].c)} · ${esc(its[0].t)}</span>
+      <div class="codes" style="margin-top:10px">${its.map(it => `<button class="chip pp ${statusIt(it)}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`).join('')}</div></div>`; }).join('')}
+    <p class="mut">Você também pode medir qualquer outra parcela da programação completa.</p>`;
+  app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrirItem(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
+  mapa = criarMapa($('#map'));
+  const pts = [];
+  l.forEach(it => { if (it.la == null) return; pts.push([it.la, it.lo]); L.circleMarker([it.la, it.lo], { radius: 10, color: '#123d2a', weight: 2, fillColor: corStatus(statusIt(it)), fillOpacity: 1 }).addTo(mapa).bindTooltip(String(it.n), { permanent: true, direction: 'center', className: 'lbl' }).on('click', () => abrirItem(it)); });
   if (pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
 }
 
