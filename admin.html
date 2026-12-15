@@ -89,7 +89,8 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </style>
 </head>
 <body>
-<header><h1>Programação de parcelas <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span><button class="btn pri" id="pubTop" hidden>Publicar alterações</button></header>
+<header><h1>Programação de parcelas <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span><button class="btn pri" id="pubTop" hidden>Publicar alterações</button><span id="fbUser" class="mut" style="color:#d6e8db" hidden></span><button class="btn sm" id="fbBtn" hidden style="background:transparent;color:#fff;border-color:#fff">Entrar</button></header>
+<dialog id="dlgLogin" style="border:0;border-radius:14px;padding:20px;max-width:380px;width:calc(100% - 24px)"><h2 style="margin-top:0;font-size:18px">Entrar no banco de dados</h2><form id="fLogin"><label class="f">E-mail<input id="lEmail" type="email" autocomplete="username" required></label><label class="f">Senha<input id="lSenha" type="password" autocomplete="current-password" required></label><div id="lMsg"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="lCanc">Cancelar</button><button class="btn g" type="submit">Entrar</button></div></form></dialog>
 <div class="lay">
 <nav class="side" id="side">
   <button data-pg="prog" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Programação</b><small>Subir cronograma e ver parcelas</small></span></button>
@@ -128,6 +129,12 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div class="drop" id="dropR"><b>Arraste os Excel recebidos</b><br><span class="mut">ou clique para escolher</span></div>
     <input type="file" id="arqR" accept=".xlsx,.xls" multiple hidden>
     <div id="lidoR"></div>
+  </div>
+  <div class="card" id="cNuvem" hidden><h2>Recebimento automático (banco de dados)</h2>
+    <p id="nvInfo" style="margin-top:0"></p>
+    <label class="f">Fazenda<select id="nvFz"></select></label>
+    <button class="btn g w" id="nvXls">Baixar Excel das coletas (modelo da planilha)</button>
+    <div id="nvMsg"></div>
   </div>
     </div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Parcelas recebidas <span class="mut" id="retN"></span></h2><div class="tbl" style="padding:0 16px 14px;max-height:70vh;overflow:auto"><table id="retTab"></table></div></div>
@@ -170,6 +177,10 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </div>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/firebase/firebase-app-compat.js"></script>
+<script src="vendor/firebase/firebase-auth-compat.js"></script>
+<script src="vendor/firebase/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -513,7 +524,7 @@ async function lerRetornos(files) {
     if (!TRAB.itens.some(i => chaveIt(i) === k)) fora++;
     if (idx.has(k)) { TRAB.recebidas[idx.get(k)] = r; atual++; } else { TRAB.recebidas.push(r); novas++; }
   }
-  if (lidas.size) alterado = true;
+  if (lidas.size) { if (FBA && FBA.adm) salvarImportadosNuvem([...lidas.values()]); else alterado = true; }
   $('#lidoR').innerHTML = `<div class="msg ${lidas.size ? 'ok' : 'err'}">${files.length} arquivo(s): <b>${lidas.size}</b> parcelas lidas · ${novas} novas · ${atual} já recebidas antes (atualizadas)${fora ? ` · ${fora} fora da programação` : ''}.${lidas.size ? '<br>Clique em <b>Publicar programação</b> para os celulares verem.' : ''}</div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 6).map(esc).join('<br>')}</div>` : '');
   desenhar(); if (abaAtual === 'prod') produtividade();
 }
@@ -540,6 +551,7 @@ $('#emailEq').oninput = () => { alterado = true; $('#pub').disabled = false; $('
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
+  if (FBA && FBA.adm) return publicarNuvem();
   const repo = $('#repo').value.trim(), tok = $('#token').value.replace(/\s+/g, '');
   if (!tok) return publicarSemToken();
   try { if ($('#lembrar').checked) { localStorage.setItem('adm_tok', tok); localStorage.setItem('adm_repo', repo); } else localStorage.removeItem('adm_tok'); } catch (e) {}
@@ -607,10 +619,121 @@ function toastFuso() { if (NOVOS.length) $('#lido').insertAdjacentHTML('beforeen
 
 // ---------- início: carrega a programação publicada ----------
 try { const t = localStorage.getItem('adm_tok'), r = localStorage.getItem('adm_repo'); if (t) $('#token').value = t; if (r) $('#repo').value = r; } catch (e) {}
+// ---------- banco de dados (Firebase) ----------
+let FBA = null;   // { db, auth, adm, user }
+const ehAdmin = u => u && u.email && (!window.ADMIN_EMAIL || u.email.toLowerCase() === String(window.ADMIN_EMAIL).toLowerCase());
+let EMCOLETA = 0, desligarStatus = null;
+function iniciarFirebaseAdm() {
+  if (!window.FIREBASE_CONFIG || !window.firebase) return;
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  FBA = { db: firebase.firestore(), auth: firebase.auth(), adm: false, user: null };
+  $('#fbBtn').hidden = false;
+  FBA.auth.onAuthStateChanged(async u => {
+    FBA.user = u && !u.isAnonymous ? u : null; FBA.adm = ehAdmin(FBA.user);
+    $('#fbBtn').textContent = FBA.user ? 'Sair' : 'Entrar'; $('#fbUser').hidden = !FBA.user; $('#fbUser').textContent = FBA.user ? FBA.user.email : '';
+    $('#cNuvem').hidden = !FBA.adm;
+    if (desligarStatus) { desligarStatus(); desligarStatus = null; }
+    if (FBA.adm) { await carregarNuvemAdm(); ouvirStatus(); }
+    else if (FBA.user) msg('Este e-mail não é o da administração.');
+  });
+}
+$('#fbBtn').onclick = () => { if (FBA.user) FBA.auth.signOut(); else { $('#lMsg').innerHTML = ''; $('#dlgLogin').showModal(); } };
+$('#lCanc').onclick = () => $('#dlgLogin').close();
+$('#fLogin').onsubmit = async e => {
+  e.preventDefault();
+  try { await FBA.auth.signInWithEmailAndPassword($('#lEmail').value.trim(), $('#lSenha').value); $('#dlgLogin').close(); }
+  catch (er) { $('#lMsg').innerHTML = `<div class="msg err">${esc(/password|credential|user/i.test(er.code || '') ? 'E-mail ou senha incorretos.' : er.message)}</div>`; }
+};
+async function carregarNuvemAdm() {
+  const [pg, cfg] = await Promise.all([FBA.db.collection('programacao').get(), FBA.db.collection('config').doc('geral').get()]);
+  if (pg.empty) { msg('Banco de dados conectado. Clique em Publicar para gravar a programação nele pela primeira vez.', true); alterado = TRAB.itens.length > 0; desenhar(); return; }
+  const itens = [], lotes = []; let atual = '';
+  pg.forEach(d => { const x = d.data(); (x.itens || []).forEach(i => itens.push(i)); (x.lotes || []).forEach(l => lotes.push(l)); if ((x.atualizado || '') > atual) atual = x.atualizado; });
+  const email = cfg.exists ? (cfg.data().email || '') : '';
+  PUB = { atualizado: atual, itens, lotes, email, recebidas: TRAB.recebidas };
+  TRAB.itens = itens.slice(); TRAB.lotes = lotes.slice(); $('#emailEq').value = email; alterado = false;
+  infoPub(); desenhar();
+}
+function ouvirStatus() {
+  desligarStatus = FBA.db.collection('status').onSnapshot(snap => {
+    const fin = [], abertas = [];
+    snap.forEach(d => { const x = d.data(); (x.st === 'F' ? fin : abertas).push(Object.assign({ id: d.id }, x)); });
+    // a mesma parcela medida por dois celulares: fica a finalização mais recente
+    const porChave = new Map(); fin.forEach(x => { const k = x.c + '|' + x.n + '|' + x.t, o = porChave.get(k); if (!o || (x.df || '') > (o.df || '')) porChave.set(k, x); });
+    TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
+    EMCOLETA = abertas.length;
+    $('#nvInfo').innerHTML = `<b>${TRAB.recebidas.length}</b> parcela(s) finalizada(s) recebida(s) automaticamente · <b>${EMCOLETA}</b> em coleta nos celulares.`;
+    const fzs = new Map(); snap.forEach(d => { const x = d.data(); if (x.a === 'app') fzs.set(x.p, x.f || x.p); });
+    const v = $('#nvFz').value; $('#nvFz').innerHTML = [...fzs.entries()].sort((p, q) => String(p[1]).localeCompare(q[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('') || '<option value="">Nenhuma coleta ainda</option>'; if ([...$('#nvFz').options].some(o => o.value === v)) $('#nvFz').value = v;
+    desenhar(); if (abaAtual === 'prod') produtividade(); if (abaAtual === 'ret') desenharRet();
+  }, e => { $('#nvInfo').innerHTML = `<span class="msg err">Sem acesso aos retornos: ${esc(e.message)}</span>`; });
+}
+async function publicarNuvem() {
+  $('#pub').disabled = true; msg('Publicando no banco de dados…', true);
+  try {
+    const marca = agora(), g = grupos(TRAB.itens.map(({ novo, ...i }) => i)), b = FBA.db.batch();
+    const atuais = await FBA.db.collection('programacao').get();
+    const ids = new Set();
+    for (const [k, l] of Object.entries(g)) {
+      const [m, t] = k.split('|'), id = `${m}_${t}`; ids.add(id);
+      b.set(FBA.db.collection('programacao').doc(id), { m, t, itens: l, lotes: (TRAB.lotes || []).filter(x => x.m === m && x.t === t), atualizado: marca });
+    }
+    atuais.forEach(d => { if (!ids.has(d.id)) b.delete(d.ref); });
+    b.set(FBA.db.collection('config').doc('geral'), { email: $('#emailEq').value.trim(), atualizado: marca });
+    await b.commit();
+    PUB = { atualizado: marca, itens: TRAB.itens.slice(), lotes: TRAB.lotes, email: $('#emailEq').value.trim() };
+    alterado = false; infoPub(); desenhar(); $('#passos').hidden = true;
+    msg('Publicado no banco de dados ✓ Os celulares recebem ao abrir o app com internet.', true);
+  } catch (e) { msg('Não foi possível publicar no banco: ' + esc(e.message)); $('#pub').disabled = false; }
+}
+async function salvarImportadosNuvem(lst) {
+  try {
+    for (let i = 0; i < lst.length; i += 400) {
+      const b = FBA.db.batch();
+      lst.slice(i, i + 400).forEach(r => { const it = TRAB.itens.find(x => x.c === r.c && x.n === r.n && x.t === r.t); b.set(FBA.db.collection('status').doc(`${r.c}_${r.n}_${r.t}_escritorio`.replace(/[\/\s]/g, '-')), Object.assign({}, r, { uid: 'escritorio', st: 'F', m: it ? it.m : null, ts: firebase.firestore.FieldValue.serverTimestamp() })); });
+      await b.commit();
+    }
+    $('#lidoR').insertAdjacentHTML('beforeend', '<div class="msg ok">Gravado no banco de dados ✓ (os celulares já passam a ver essas parcelas como medidas).</div>');
+  } catch (e) { $('#lidoR').insertAdjacentHTML('beforeend', `<div class="msg err">Não gravou no banco: ${esc(e.message)}</div>`); }
+}
+// Excel no modelo da planilha de inventário, a partir das coletas do banco
+const COLS_XLS = ['CD_FAZENDA', 'CD_PROJETO', 'CD_TALHAO', 'NM_PARCELA', 'DC_TIPO_PARCELA', 'DC_FORMA_PARCELA', 'NM_AREA_PARCELA', 'NM_LARG_PARCELA', 'NM_COMP_PARCELA', 'NM_DEC_LAR_PARCELA', 'NM_DEC_COM_PARCELA', 'DT_INICIAL', 'DT_FINAL', 'CD_EQUIPE', 'NM_LATITUDE', 'NM_LONGITUDE', 'NM_ALTITUDE', 'DC_MATERIAL', 'TX_OBSERVACAO', 'NM_FILA', 'NM_COVA', 'NM_FUSTE', 'NM_DAP_ANT', 'NM_ALTURA_ANT', 'NM_CAP_DAP1', 'NM_DAP2', 'NM_DAP', 'NM_ALTURA', 'CD_01', 'CD_02', 'CD_03', 'NM_NOTA', 'DC_MAT_GEN'];
+function serialXls(s) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/); return m ? (Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) - Date.UTC(1899, 11, 30)) / 86400000 : null; }
+$('#nvXls').onclick = async () => {
+  const pid = $('#nvFz').value; if (!pid) return;
+  $('#nvMsg').innerHTML = '<div class="msg ok">Gerando…</div>';
+  try {
+    const q = await FBA.db.collection('coletas').where('projId', '==', pid).get();
+    const ds = []; q.forEach(d => ds.push(d.data()));
+    // uma versão por parcela (a mais recente), como no envio por e-mail
+    const um = new Map(); ds.forEach(x => { const k = x.chave + '|' + x.nm + '|' + x.tipo, o = um.get(k); if (!o || (x.dtFim || x.dtIni || '') > (o.dtFim || o.dtIni || '')) um.set(k, x); });
+    const ps = [...um.values()].sort((x, y) => x.chave.localeCompare(y.chave) || x.nm - y.nm);
+    const cel = v => v == null || v === '' ? null : typeof v === 'number' ? { t: 'n', v } : { t: 's', v: String(v) };
+    const aoa = [COLS_XLS.map(c => ({ t: 's', v: c }))], pidN = /^\d+$/.test(pid) ? +pid : pid;
+    ps.forEach(x => {
+      const di = serialXls(x.dtIni), df = serialXls(x.dtFim || x.dtIni);
+      const cab = [cel(pidN), cel(pidN), cel(x.chave), cel(x.nm), cel(x.tipo), cel(x.forma === 'R' ? 'Retangular' : 'Circular'), cel(Math.round((x.areaM2 || 0) * 100) / 100), cel(x.forma === 'R' ? x.larg || 0 : 0), cel(x.forma === 'R' ? x.comp || 0 : 0), cel(x.decLar ?? 0), cel(0),
+        di == null ? null : { t: 'n', v: di, z: 'mm-dd-yy' }, df == null ? null : { t: 'n', v: df, z: 'mm-dd-yy' }, cel(x.equipe || ''),
+        { t: 'n', v: x.lat != null ? Math.round(x.lat * 1e6) : 0, z: '#,##0' }, { t: 'n', v: x.lon != null ? Math.round(x.lon * 1e6) : 0, z: '#,##0' }, cel(x.alt != null ? Math.round(x.alt) : 0), null, null];
+      (x.covas || []).slice().sort((a, b) => a.f - b.f || a.c - b.c || a.u - b.u).forEach(c => {
+        const med = x.capdap === 'D' ? c.dap : c.cap;
+        aoa.push(cab.concat([cel(c.f), cel(c.c), cel(c.u), cel(0), cel(0), cel(med ?? 0), null, c.dap != null ? { t: 'n', v: c.dap, z: '#,##0.00' } : cel(0), cel(c.h ?? 0), cel(c.c1), cel(c.c2), cel(c.c3), cel(c.nota), cel(x.matgen)]));
+      });
+    });
+    const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
+    const nome = String(ps[0] ? ps[0].projNome : pid).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+-\s+[A-Z]{2,4}$/i, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
+    const tps = [...new Set(ps.map(x => x.tipo))], d = new Date();
+    const arq = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_UA_${tps.length === 1 ? tps[0] : 'IPC'}_${nome}.xlsx`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); a.download = arq; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+    $('#nvMsg').innerHTML = `<div class="msg ok">${esc(arq)}: ${ps.length} parcela(s), ${aoa.length - 1} fustes.</div>`;
+  } catch (e) { $('#nvMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+};
+
 fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice(), lotes: (d.lotes || []).slice() }; $('#emailEq').value = d.email || ''; }
   infoPub(); desenhar();
   mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1)) || 'prog');
+  iniciarFirebaseAdm();
 });
 }
 </script>

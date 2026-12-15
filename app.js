@@ -87,7 +87,7 @@ function migrarV3(dado) {
   delete S.talhoes; S.params.dominantes = 4; S.params.alturasMedir = 10; S.v = 3; salvar();
 }
 let tSalvar = null;
-function salvar() { clearTimeout(tSalvar); tSalvar = setTimeout(() => dbPut('estado', S), 250); }
+function salvar() { clearTimeout(tSalvar); tSalvar = setTimeout(() => { dbPut('estado', S); pintarNuvem(); }, 250); agendarNuvem(); }
 window.addEventListener('pagehide', () => { clearTimeout(tSalvar); dbPut('estado', S); });
 
 const parcela = id => S.parcelas.find(p => p.id === id);
@@ -148,6 +148,8 @@ async function sincronizar(avisar) {
     } catch (e) {}
     dbPut('listas', LS);
     try {
+      const nv = FB ? await lerNuvem().catch(e => { console.warn(e); return null; }) : null;
+      if (nv) { if (!PROG || PROG.hash !== nv.hash) { const novo = !PROG || PROG.itens.length !== nv.itens.length; PROG = nv; RHASH = null; dbPut('prog', PROG); if (novo) msgs.push(`programação (${PROG.itens.length} parcelas)`); } throw 'ok'; }
       const t = await buscarTxt('programacao.json'), h = hashTxt(t);
       if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '', lotes: d.lotes || [] }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
     } catch (e) {}
@@ -156,6 +158,82 @@ async function sincronizar(avisar) {
   else if (avisar) toast(navigator.onLine ? 'Cadastro já está atualizado' : 'Sem internet: usando o cadastro salvo');
 }
 window.addEventListener('online', () => sincronizar(false));
+
+// ---------- Firebase: envio automático das coletas e programação central ----------
+// Ativa quando firebase-config.js tiver a configuração do projeto. Sem ela, o app funciona como antes (Excel e programacao.json).
+let FB = null;
+async function iniciarFirebase() {
+  const cfg = window.FIREBASE_CONFIG;
+  if (!cfg || !window.firebase) return;
+  try {
+    firebase.initializeApp(cfg);
+    const db = firebase.firestore();
+    try { await db.enablePersistence({ synchronizeTabs: true }); } catch (e) {}   // fila offline guardada no celular
+    const auth = firebase.auth();
+    FB = { db, auth, uid: null };
+    const entrar = () => { if (!auth.currentUser && navigator.onLine) auth.signInAnonymously().catch(() => {}); };
+    auth.onAuthStateChanged(u => { FB.uid = u ? u.uid : null; if (u) { agendarNuvem(500); sincronizar(false); } else entrar(); pintarNuvem(); });
+    window.addEventListener('online', () => { entrar(); agendarNuvem(1000); });
+    entrar();
+  } catch (e) { console.warn('Firebase', e); FB = null; }
+}
+const limpo = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
+const chaveDoc = p => `${p.chave}_${p.nm}_${p.tipo}_${FB.uid}`.replace(/[\/\s]/g, '-');
+function docColeta(p) {
+  const t = talhaoCad(p.chave) || {}, l = covasDe(p.id);
+  return limpo({ uid: FB.uid, coletor: S.params.coletor, equipe: p.equipe || '', projId: p.projId, projNome: (p.tal && p.tal.projNome) || nomeProj(p.projId), chave: p.chave, talhao: (p.tal && p.tal.talhao) || '',
+    nm: +p.nm, tipo: p.tipo, forma: p.forma === 'R' ? 'R' : 'C', areaM2: areaParcela(p), larg: num(p.larg), comp: num(p.comp), decLar: num(p.decLar), dtIni: p.dtIni || null, dtFim: p.dtFim || null, status: p.status,
+    lat: p.lat ?? null, lon: p.lon ?? null, alt: p.alt ?? null, prec: p.prec ?? null, matgen: t.matgen || (p.tal && p.tal.matgen) || null, mesProg: p.prog ? p.prog.m : null, capdap: S.params.capdap,
+    covas: l.map(c => ({ f: c.fila, c: c.cova, u: c.fuste, cap: c.cap ?? null, dap: c.dap ?? null, h: c.altura ?? null, c1: c.cod1 || null, c2: c.cod2 || null, c3: c.cod3 || null, nota: c.nota || null })) });
+}
+function docStatus(p) {
+  const l = covasDe(p.id), a = contAlturas(l);
+  return limpo({ uid: FB.uid, c: p.chave, n: +p.nm, t: p.tipo, p: p.projId, f: (p.tal && p.tal.projNome) || nomeProj(p.projId), e: p.equipe || '', st: p.status,
+    m: p.prog ? p.prog.m : null, d: (p.dtFim || p.dtIni || '').slice(0, 10), di: p.dtIni || null, df: p.dtFim || null,
+    q: l.length, h: l.filter(c => c.altura > 0).length, cv: new Set(l.map(c => c.fila + '/' + c.cova)).size, fa: l.filter(c => codsDe(c).includes('F')).length, hn: a.norm, hd: a.domH, a: 'app', r: hoje() });
+}
+const pendNuvem = () => S.parcelas.filter(p => covasDe(p.id).length && p.nuvemSig !== assinatura(p));
+let tNuvem = null, enviandoNuvem = false;
+function agendarNuvem(ms = 8000) { if (!FB) return; clearTimeout(tNuvem); tNuvem = setTimeout(enviarNuvem, ms); }
+async function enviarNuvem() {
+  if (!FB || !FB.uid || enviandoNuvem) return;
+  const lst = pendNuvem(); if (!lst.length) { pintarNuvem(); return; }
+  enviandoNuvem = true; pintarNuvem();
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  for (const p of lst) {
+    const sig = assinatura(p), id = chaveDoc(p);
+    const b = FB.db.batch();
+    b.set(FB.db.collection('coletas').doc(id), Object.assign(docColeta(p), { ts }));
+    b.set(FB.db.collection('status').doc(id), Object.assign(docStatus(p), { ts }));
+    // a gravação fica na fila do celular e sobe sozinha quando houver internet
+    b.commit().then(() => { if (assinatura(p) === sig) { p.nuvemSig = sig; salvar(); } pintarNuvem(); }).catch(e => { console.warn('nuvem', e); });
+  }
+  enviandoNuvem = false; pintarNuvem();
+}
+function pintarNuvem() {
+  const el = $('#nuvem'); if (!el) return;
+  if (!FB) { el.hidden = true; return; }
+  const n = pendNuvem().length; el.hidden = false;
+  el.className = 'ib nuvem ' + (n ? 'pend' : 'ok');
+  el.title = n ? `${n} parcela(s) aguardando envio automático` : 'Tudo enviado para o banco de dados';
+  el.querySelector('i').textContent = n || '';
+}
+// programação, e-mail e parcelas já medidas por outras equipes vindos do banco
+async function lerNuvem() {
+  if (!FB || !FB.uid) return null;
+  const [pg, cfg] = await Promise.all([FB.db.collection('programacao').get(), FB.db.collection('config').doc('geral').get()]);
+  if (pg.empty) return null;
+  const itens = [], lotes = []; let atual = '';
+  pg.forEach(d => { const x = d.data(); (x.itens || []).forEach(i => itens.push(i)); (x.lotes || []).forEach(l => lotes.push(l)); if ((x.atualizado || '') > atual) atual = x.atualizado; });
+  // retornos: só o que mudou desde a última leitura
+  const desde = (PROG && PROG.fbTs) || 0;
+  let rec = (PROG && PROG.fb && PROG.recebidas) ? PROG.recebidas.slice() : [], maxTs = desde;
+  const q = await FB.db.collection('status').where('ts', '>', firebase.firestore.Timestamp.fromMillis(desde)).orderBy('ts').get();
+  const mapa = new Map(rec.map(r => [r.id, r]));
+  q.forEach(d => { const x = d.data(); const t = x.ts ? x.ts.toMillis() : 0; if (t > maxTs) maxTs = t; if (x.st === 'F') mapa.set(d.id, { id: d.id, c: x.c, n: x.n, t: x.t, e: x.e, d: x.d }); else mapa.delete(d.id); });
+  rec = [...mapa.values()];
+  return { hash: 'fb_' + atual + '_' + maxTs + '_' + rec.length, fb: true, fbTs: maxTs, atualizado: atual, itens, lotes, recebidas: rec, email: cfg.exists ? (cfg.data().email || '') : '' };
+}
 
 // ---------- toast / diálogos ----------
 let toastFn = null, toastT = null;
@@ -190,6 +268,7 @@ window.addEventListener('hashchange', render);
 $('#voltar').onclick = () => history.back();
 $('#btnSol').onclick = () => { document.body.classList.toggle('sol'); try { localStorage.setItem('sol', document.body.classList.contains('sol') ? '1' : ''); } catch (e) {} };
 $('#btnMenu').onclick = () => ir('#menu');
+$('#nuvem').onclick = () => { const n = pendNuvem().length; toast(!FB ? 'Banco de dados não configurado' : !FB.uid ? 'Aguardando internet para conectar ao banco de dados' : n ? `${n} parcela(s) na fila: sobem sozinhas quando houver internet` : 'Tudo enviado para o banco de dados ✓'); agendarNuvem(100); };
 function topo(t, sub, voltar) { $('#titulo').innerHTML = `${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ''}`; $('#voltar').hidden = !voltar; }
 
 let mapa = null, watchId = null, wake = null;
@@ -226,7 +305,7 @@ function vHome() {
   const abertas = S.parcelas.filter(p => p.status !== 'F');
   app.innerHTML = `<div style="display:grid;gap:14px;margin-top:8px">
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
-    <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
+    <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
     <button class="btn w" id="hCfg">Configurações</button></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
@@ -1098,5 +1177,5 @@ function vMenu() {
 try { if (localStorage.getItem('sol')) document.body.classList.add('sol'); } catch (e) {}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && rota.aba === 'covas' && navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => wake = w).catch(() => {}); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-carregar().then(() => { render(); sincronizar(false); });
+carregar().then(async () => { render(); await iniciarFirebase(); pintarNuvem(); sincronizar(false); });
 }

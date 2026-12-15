@@ -1,10 +1,11 @@
 // Service worker: app funciona 100% offline e guarda os blocos de mapa já vistos.
-const VERSAO = 'inv-v20';
+const VERSAO = 'inv-v21';
 const SHELL = [
   './', './index.html', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
   './vendor/leaflet.js', './vendor/leaflet.css', './vendor/xlsx.full.min.js',
-  './vendor/images/layers.png', './vendor/images/layers-2x.png'
+  './vendor/images/layers.png', './vendor/images/layers-2x.png',
+  './vendor/firebase/firebase-app-compat.js', './vendor/firebase/firebase-auth-compat.js', './vendor/firebase/firebase-firestore-compat.js'
 ];
 const TILES = 'inv-tiles-v1';
 const MAX_TILES = 4000;
@@ -45,7 +46,7 @@ self.addEventListener('fetch', e => {
   // cadastro, equipes e códigos: sempre tenta a versão mais nova do repositório; sem internet usa a última baixada
   // página de administração: sempre direto da internet, nunca guardada
   if (url.origin === location.origin && /admin\.html$/i.test(url.pathname)) return;
-  if (url.origin === location.origin && /(\.txt|programacao\.json)$/i.test(url.pathname)) {
+  if (url.origin === location.origin && /(\.txt|programacao\.json|firebase-config\.js)$/i.test(url.pathname)) {
     const chave = url.origin + url.pathname;
     e.respondWith(fetch(e.request, { cache: 'no-store' }).then(r => {
       if (r.ok) { const copia = r.clone(); caches.open(VERSAO + '-dados').then(c => c.put(chave, copia)); }
