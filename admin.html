@@ -73,6 +73,13 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 .dbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.dbar label.f{margin:0;min-width:180px}
 .modo{display:inline-flex;border:2px solid var(--g);border-radius:10px;overflow:hidden}.modo button{border:0;background:#fff;color:var(--g);font-weight:800;padding:8px 14px;cursor:pointer}.modo button.on{background:var(--g);color:#fff}.modo button[data-modo=aud].on{background:#8e24aa}
 .ch.aud{background:#8e24aa!important;border-color:#8e24aa!important;color:#fff!important;text-decoration:none!important;cursor:pointer}
+.vcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+#vMap{height:46vh;min-height:320px;border-radius:12px;border:1px solid var(--line);overflow:hidden;margin-bottom:14px;background:#dfe6dc}
+.vc{background:#fff;border:1px solid var(--line);border-top:6px solid var(--c);border-radius:12px;padding:12px 14px}
+.vc h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}.vc .agora{font-size:13px;margin:4px 0 8px;font-weight:600}
+.vc .fz{font-size:13px;margin-top:6px}.vc .fz b{display:block}
+.vp{display:inline-grid;place-items:center;min-width:30px;height:26px;padding:0 5px;margin:2px;border-radius:7px;border:2px solid var(--c);font-weight:700;font-size:12px;color:var(--ink);background:#fff}
+.vp.feita{background:var(--c);color:#fff}.vp.agora{background:#ff6b00;border-color:#ff6b00;color:#fff}.vp.aud{border-style:dashed}
 .anos{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}.anos button{border:2px solid #8e24aa;background:#fff;color:#6a1b9a;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;text-align:left}.anos button small{display:block;font-weight:600;font-size:11px;color:var(--mut)}.anos button.on{background:#8e24aa;color:#fff}.anos button.on small{color:#f3e5f5}.anos button.ok small{color:var(--ok)}.anos button.on.ok small{color:#c8f2d3}
 .dnav{display:flex;gap:6px;align-items:center}.dnav input{min-height:36px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-weight:700}
 .dgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}@media(max-width:1000px){.dgrid{grid-template-columns:minmax(0,1fr)}}
@@ -110,6 +117,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <nav class="side" id="side">
   <button data-pg="prog" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Programação</b><small>Subir cronograma e ver parcelas</small></span></button>
   <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
+  <button data-pg="eqd"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span><b>Equipes no dia</b><small>Onde cada equipe está</small></span></button>
   <button data-pg="dist"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/><path d="M19 4l2 2-4 4"/></svg><span><b>Distribuição do dia</b><small>Parcelas de cada equipe</small></span></button>
   <button data-pg="prod"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Produtividade</b><small>Realizado, pendente e equipes</small></span></button>
   <button data-pg="pub"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></svg><span><b>Publicar</b><small>Enviar para os celulares e ajustes</small></span></button>
@@ -159,6 +167,13 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     </div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Parcelas recebidas <span class="mut" id="retN"></span></h2><div class="tbl" style="padding:0 16px 14px;max-height:70vh;overflow:auto"><table id="retTab"></table></div></div>
   </div>
+</section>
+<section class="pg" id="pg-eqd" hidden>
+  <div class="card dbar"><div class="dnav"><button class="btn sm" id="vAnt" aria-label="Dia anterior">◀</button><input type="date" id="vData"><button class="btn sm" id="vProx" aria-label="Próximo dia">▶</button><button class="btn sm" id="vHoje">Hoje</button></div>
+    <span class="mut" id="vInfo">Atualiza sozinho.</span></div>
+  <div class="kpis" id="vKpis"></div>
+  <div id="vMap"></div>
+  <div class="vcards" id="vCards"></div>
 </section>
 <section class="pg" id="pg-dist" hidden>
   <div class="card dbar">
@@ -424,14 +439,14 @@ const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString(
 const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
 const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
 let abaAtual = 'prog';
-const PAGINAS = { prog: 'programacao', dist: 'distribuicao', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
+const PAGINAS = { prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
 function mostrar(pg) {
   if (!PAGINAS[pg]) pg = 'prog';
   abaAtual = pg;
   document.querySelectorAll('#side button').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
   if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
-  if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet();
+  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet();
   window.scrollTo(0, 0);
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
@@ -825,7 +840,7 @@ function desenharDist() {
     else { const d = donoDe(k, 'coleta'); estilo = { radius: d ? 7 : 5, color: r ? '#1f7a3f' : '#fff', weight: r ? 3 : 1, fillColor: r ? '#e6f4ea' : d ? corEq(d) : '#ffffff', fillOpacity: .95 }; txt = r ? 'Medida' : d ? 'Equipe: ' + esc(d) : 'Sem equipe'; }
     L.circleMarker([i.la, i.lo], estilo).bindTooltip(`${esc(i.f)}<br>${esc(i.c)} · P${esc(i.n)} · ${esc(i.t)}<br>${txt}`).on('click', () => alternar(k)).addTo(dCamada);
   });
-  nomes.forEach(e => { const s = situacaoEquipe(e, data), x = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0]; if (!x) return; const it = TRAB.itens.find(i => i.c === x.c && String(i.n) === String(x.n)); if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:11px;padding:2px 6px;border-radius:6px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 4px #0006">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 24] }) }).addTo(dCamada); });
+  nomes.forEach(e => { const s = situacaoEquipe(e, data), x = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0]; if (!x) return; const it = TRAB.itens.find(i => i.c === x.c && String(i.n) === String(x.n)); if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', iconSize: null, html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:11px;padding:2px 6px;border-radius:6px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 4px #0006">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 24] }) }).addTo(dCamada); });
   if (pts.length && desenharDist.filtro !== MODO + ANO_AUD + $('#dMes').value + $('#dFz').value) { dMapa.fitBounds(pts, { padding: [20, 20] }); desenharDist.filtro = MODO + ANO_AUD + $('#dMes').value + $('#dFz').value; }
 }
 function podeDar(k) {
@@ -889,6 +904,70 @@ $('#dTexto').onclick = () => {
   navigator.clipboard.writeText(linhas.join('\n')).then(() => { $('#dSalvo').textContent = 'Texto copiado ✓ cole no WhatsApp'; }).catch(() => { $('#dSalvo').textContent = 'Não foi possível copiar'; });
 };
 
+// ---------- equipes no dia (só visualização, atualiza sozinho) ----------
+let VDIST = { data: '', equipes: {}, auditoria: {} }, vMapa = null, vCamada = null, vOuvir = null;
+function abrirVisao() {
+  if (!$('#vData').value) $('#vData').value = hojeIso();
+  ouvirVisao($('#vData').value);
+  desenharVisao();
+}
+function ouvirVisao(data) {
+  if (vOuvir) { vOuvir(); vOuvir = null; }
+  VDIST = { data, equipes: {}, auditoria: {} };
+  if (!FBA || !FBA.auth.currentUser) { $('#vInfo').textContent = 'Conectando ao banco de dados…'; return; }
+  vOuvir = FBA.db.collection('config').doc('dist_' + data).onSnapshot(d => {
+    VDIST = Object.assign({ data, equipes: {}, auditoria: {} }, d.exists ? d.data() : {});
+    $('#vInfo').textContent = `Atualiza sozinho · ${d.exists && VDIST.atualizado ? 'distribuição alterada em ' + VDIST.atualizado.slice(8, 10) + '/' + VDIST.atualizado.slice(5, 7) + ' às ' + VDIST.atualizado.slice(11, 16) : 'sem distribuição neste dia'}`;
+    desenharVisao();
+  }, e => { $('#vInfo').textContent = 'Sem acesso: ' + e.message; });
+}
+function desenharVisao() {
+  if (abaAtual !== 'eqd') return;
+  indexarRecebidas();
+  const data = $('#vData').value;
+  const itemK = k => { const [c, n, t] = k.split('|'); return TRAB.itens.find(i => i.c === c && String(i.n) === n && i.t === t); };
+  const eqs = [...new Set(Object.keys(VDIST.equipes || {}).concat(Object.keys(VDIST.auditoria || {})))].sort((x, y) => EQUIPES.indexOf(x) - EQUIPES.indexOf(y));
+  let tot = 0, feitas = 0, agoraN = 0;
+  const info = eqs.map(e => {
+    const col = ((VDIST.equipes || {})[e] || []).map(k => ({ k, aud: false })), aud = ((VDIST.auditoria || {})[e] || []).map(k => ({ k, aud: true }));
+    const l = col.concat(aud).map(x => { const it = itemK(x.k), [c, n, t] = x.k.split('|');
+      const feita = x.aud ? !!TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === 'Auditoria' && (!r.o || r.o === t)) : !!TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === t);
+      const ag = ABERTAS.some(a => a.e === e && a.c === c && String(a.n) === n && (a.di || '').slice(0, 10) === data);
+      return Object.assign({ c, n: +n, t, it, feita, ag }, x); });
+    const s = situacaoEquipe(e, data);
+    tot += l.length; feitas += l.filter(x => x.feita).length; if (s.ab) agoraN++;
+    return { e, l, s };
+  });
+  $('#vKpis').innerHTML = [['Equipes com parcelas', eqs.length], ['Parcelas distribuídas', tot], ['Já medidas', `${feitas} (${pct(feitas, tot)})`], ['Em coleta agora', agoraN]].map(([n, v]) => `<div class="kpi"><b>${v}</b><span>${n}</span></div>`).join('');
+  $('#vCards').innerHTML = info.length ? info.map(({ e, l, s }) => {
+    const porF = {}; l.forEach(x => { const f = x.it ? x.it.f : x.c.slice(0, 4); ((porF[f] = porF[f] || {})[x.c + (x.aud ? ' (auditoria)' : '')] = (porF[f][x.c + (x.aud ? ' (auditoria)' : '')] || [])).push(x); });
+    const fe = l.filter(x => x.feita).length;
+    return `<div class="vc" style="--c:${corEq(e)}"><h3><i style="width:14px;height:14px;border-radius:50%;background:${corEq(e)}"></i>${esc(e)}<span style="flex:1"></span><span class="mut">${fe}/${l.length}</span></h3>
+      <div class="bar" style="height:8px;border-radius:8px;background:#e7ece5;overflow:hidden;margin-top:6px"><i style="display:block;height:100%;width:${l.length ? fe / l.length * 100 : 0}%;background:${corEq(e)}"></i></div>
+      <div class="agora" style="color:${s.ab ? '#c24f00' : s.onde ? 'var(--ok)' : 'var(--mut)'}">${esc(s.onde || 'Ainda sem coleta registrada no dia')}</div>
+      ${Object.entries(porF).map(([f, ts]) => `<div class="fz"><b>${esc(f)}</b>${Object.entries(ts).map(([tc, xs]) => `<div><span class="mut">${esc(tc)}</span> ${xs.sort((a, b) => a.n - b.n).map(x => `<span class="vp ${x.feita ? 'feita' : ''} ${x.ag ? 'agora' : ''} ${x.aud ? 'aud' : ''}" title="${x.feita ? 'Medida' : x.ag ? 'Em coleta agora' : 'Pendente'}">${x.n}</span>`).join('')}</div>`).join('')}</div>`).join('')}</div>`;
+  }).join('') : '<div class="card"><p style="margin:0">Nenhuma equipe com parcelas distribuídas neste dia.</p></div>';
+  // mapa
+  if (!vMapa) { vMapa = L.map('vMap').setView([-20.5, -53.3], 8); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(vMapa); }
+  setTimeout(() => vMapa.invalidateSize(), 50);
+  if (vCamada) vCamada.remove(); vCamada = L.layerGroup().addTo(vMapa);
+  const pts = [];
+  info.forEach(({ e, l, s }) => {
+    l.forEach(x => { if (!x.it || x.it.la == null) return; pts.push([x.it.la, x.it.lo]);
+      L.circleMarker([x.it.la, x.it.lo], { radius: 7, color: x.ag ? '#ff6b00' : corEq(e), weight: x.ag ? 4 : 2, dashArray: x.aud ? '3 3' : null, fillColor: x.feita ? corEq(e) : '#ffffff', fillOpacity: .95 })
+        .bindTooltip(`<b>${esc(e)}</b>${x.aud ? ' · auditoria' : ''}<br>${esc(x.it.f)}<br>${esc(x.c)} · P${x.n}<br>${x.feita ? 'Medida' : x.ag ? 'Em coleta agora' : 'Pendente'}`).addTo(vCamada); });
+    const y = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0];
+    const it = y && TRAB.itens.find(i => i.c === y.c && String(i.n) === String(y.n));
+    if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', iconSize: null, html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:7px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 5px #0007">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 28] }), zIndexOffset: 1000 }).addTo(vCamada);
+  });
+  if (pts.length && desenharVisao.dia !== data) { vMapa.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); desenharVisao.dia = data; }
+}
+const trocarVisao = d => { $('#vData').value = d; desenharVisao.dia = ''; ouvirVisao(d); desenharVisao(); };
+$('#vData').onchange = () => trocarVisao($('#vData').value);
+$('#vAnt').onclick = () => trocarVisao(somaDia($('#vData').value, -1));
+$('#vProx').onclick = () => trocarVisao(somaDia($('#vData').value, 1));
+$('#vHoje').onclick = () => trocarVisao(hojeIso());
+
 // ---------- banco de dados (Firebase) ----------
 let FBA = null;   // { db, auth, adm, user }
 const ehAdmin = u => u && u.email && (!window.ADMIN_EMAIL || u.email.toLowerCase() === String(window.ADMIN_EMAIL).toLowerCase());
@@ -903,11 +982,15 @@ function iniciarFirebaseAdm() {
     $('#fbBtn').textContent = FBA.user ? 'Sair' : 'Entrar'; $('#fbUser').hidden = !FBA.user; $('#fbUser').textContent = FBA.user ? FBA.user.email : '';
     $('#cNuvem').hidden = !FBA.adm;
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
-    if (FBA.adm) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); }
+    const leitura = u && u.isAnonymous;
+    $('#fbUser').hidden = !(FBA.user || leitura); if (leitura) $('#fbUser').textContent = 'Somente visualização';
+    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
+    // sem login: entra só para ver (as regras do banco não deixam gravar)
+    if (!u) FBA.auth.signInAnonymously().catch(() => {});
   });
 }
-$('#fbBtn').onclick = () => { if (FBA.user) FBA.auth.signOut(); else { $('#lMsg').innerHTML = ''; $('#dlgLogin').showModal(); } };
+$('#fbBtn').onclick = () => { if (FBA.user) FBA.auth.signOut().then(() => FBA.auth.signInAnonymously().catch(() => {})); else { $('#lMsg').innerHTML = ''; $('#dlgLogin').showModal(); } };
 $('#lCanc').onclick = () => $('#dlgLogin').close();
 $('#fLogin').onsubmit = async e => {
   e.preventDefault();
@@ -933,6 +1016,7 @@ function ouvirStatus() {
     TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, o: x.o || null, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
     EMCOLETA = abertas.length; ABERTAS = abertas;
     if (abaAtual === 'dist') desenharDist();
+    if (abaAtual === 'eqd') desenharVisao();
     $('#nvInfo').innerHTML = `<b>${TRAB.recebidas.length}</b> parcela(s) finalizada(s) recebida(s) automaticamente · <b>${EMCOLETA}</b> em coleta nos celulares.`;
     const fzs = new Map(); snap.forEach(d => { const x = d.data(); if (x.a === 'app' && x.t === 'IPC') fzs.set(x.p, x.f || x.p); });
     const v = $('#nvFz').value; $('#nvFz').innerHTML = [...fzs.entries()].sort((p, q) => String(p[1]).localeCompare(q[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('') || '<option value="">Nenhuma coleta de IPC ainda</option>'; if ([...$('#nvFz').options].some(o => o.value === v)) $('#nvFz').value = v;
