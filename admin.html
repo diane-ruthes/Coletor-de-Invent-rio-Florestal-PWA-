@@ -120,6 +120,8 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <input type="file" id="arq" accept=".xlsx,.xls" multiple hidden>
     <label class="f" style="margin-top:12px">Fuso UTM das coordenadas (POINT_X / POINT_Y)
       <select id="fuso"><option value="22">22 Sul (SIRGAS 2000)</option><option value="21">21 Sul (SIRGAS 2000)</option><option value="23">23 Sul (SIRGAS 2000)</option></select></label>
+    <label class="f">Mês da programação (usado quando o arquivo não tem a coluna Mês nem datas, como no IPC)
+      <input type="month" id="mesPadrao"></label>
     <div id="lido"></div>
   </div>
   <div class="card" id="cRev" hidden><h2><span class="n">2</span>Revisar e adicionar</h2>
@@ -284,8 +286,10 @@ function lerPlanilha(wb, nomeArq) {
       const c = String(r[iC]).trim(), t = tp || 'IPC', res = resumo[t + '|' + c] || {};
       const dm = dataIso(r[iDm]) || res.dm || '';
       let mm = mesNum(res.mes) || (dm ? +dm.slice(5, 7) : null);
+      const mp = $('#mesPadrao').value;   // AAAA-MM escolhido na tela
+      if (!mm && mp) mm = +mp.slice(5, 7);
       if (!mm) { avisos.push(`Talhão ${c}: sem mês nem data de medição; ignorado.`); continue; }
-      let ano = dm ? +dm.slice(0, 4) : new Date().getFullYear();
+      let ano = dm ? +dm.slice(0, 4) : mp ? +mp.slice(0, 4) : new Date().getFullYear();
       if (dm && +dm.slice(5, 7) === 12 && mm === 1) ano++;           // medição em dezembro para o cronograma de janeiro
       if (dm && +dm.slice(5, 7) === 1 && mm === 12) ano--;
       let la = null, lo = null;
@@ -643,6 +647,7 @@ function toastMsg(t) { const el = document.createElement('div'); el.className = 
 function infoPub() { $('#pubInfo').textContent = PUB.atualizado ? `Publicada em ${PUB.atualizado.split(' ')[0].split('-').reverse().join('/')} ${PUB.atualizado.split(' ')[1] || ''} · ${PUB.itens.length} parcelas` : 'Nenhuma programação publicada'; }
 
 // ---------- arquivo: arrastar / escolher ----------
+(() => { const d = new Date(); $('#mesPadrao').value = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; })();
 const drop = $('#drop');
 drop.onclick = () => $('#arq').click();
 $('#arq').onchange = e => { if (e.target.files.length) lerArquivos([...e.target.files]); e.target.value = ''; };

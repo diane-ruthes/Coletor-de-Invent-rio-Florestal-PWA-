@@ -311,7 +311,7 @@ function vHome() {
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 25</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 26</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCfg').onclick = () => ir('#menu');
@@ -505,7 +505,7 @@ function vProgFazenda(chaveRota) {
     ${Object.entries(tal).map(([c, its]) => {
       const t = talhaoCad(c) || {}, it0 = its[0], venc = it0.dx && it0.dx < hj;
       return `<div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1"><h2 style="margin:0">Talhão ${esc(t.talhao || c)} <span class="mut">· ${esc(it0.t)}</span></h2>
-        <span class="mut">${esc(c)} · ${fmt(t.area, 2)} ha · ${esc(t.matgen || '')}</span><br><span class="mut ${venc ? '' : ''}">Medir entre ${dBr(it0.di)} e ${dBr(it0.dx)} (ideal ${dBr(it0.dm)})</span>${venc ? '<div class="alert">Prazo vencido</div>' : ''}</div></div>
+        <span class="mut">${esc(c)} · ${fmt(t.area, 2)} ha · ${esc(t.matgen || '')}</span>${it0.di || it0.dx ? `<br><span class="mut">Medir entre ${dBr(it0.di)} e ${dBr(it0.dx)}${it0.dm ? ` (ideal ${dBr(it0.dm)})` : ''}</span>` : ''}${venc ? '<div class="alert">Prazo vencido</div>' : ''}</div></div>
         <div class="codes" style="margin-top:10px">${its.map(it => { const st = statusIt(it); return `<button class="chip pp ${st} ${ehMinha(it) ? 'minha' : ''}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`; }).join('')}</div></div>`;
     }).join('')}`;
   const abrir = abrirItem;
