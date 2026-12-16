@@ -185,7 +185,7 @@ function docColeta(p) {
   const t = talhaoCad(p.chave) || {}, l = covasDe(p.id);
   return limpo({ uid: FB.uid, coletor: S.params.coletor, equipe: p.equipe || '', projId: p.projId, projNome: (p.tal && p.tal.projNome) || nomeProj(p.projId), chave: p.chave, talhao: (p.tal && p.tal.talhao) || '',
     nm: +p.nm, tipo: p.tipo, forma: p.forma === 'R' ? 'R' : 'C', areaM2: areaParcela(p), larg: num(p.larg), comp: num(p.comp), decLar: num(p.decLar), dtIni: p.dtIni || null, dtFim: p.dtFim || null, status: p.status,
-    lat: p.lat ?? null, lon: p.lon ?? null, alt: p.alt ?? null, prec: p.prec ?? null, matgen: t.matgen || (p.tal && p.tal.matgen) || null, mesProg: p.prog ? p.prog.m : null, capdap: S.params.capdap,
+    lat: p.lat ?? null, lon: p.lon ?? null, alt: p.alt ?? null, prec: p.prec ?? null, matgen: t.matgen || (p.tal && p.tal.matgen) || null, mesProg: p.prog ? p.prog.m : null, tipoOrig: p.prog && p.prog.orig ? p.prog.orig : null, capdap: S.params.capdap,
     covas: l.map(c => ({ f: c.fila, c: c.cova, u: c.fuste, cap: c.cap ?? null, dap: c.dap ?? null, h: c.altura ?? null, c1: c.cod1 || null, c2: c.cod2 || null, c3: c.cod3 || null, nota: c.nota || null })) });
 }
 function docStatus(p) {
@@ -311,7 +311,7 @@ function vHome() {
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 26</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 27</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCfg').onclick = () => ir('#menu');
@@ -530,13 +530,22 @@ function abrirItem(it) {
   ir('#p=' + p.id + (p.status === 'P' ? '&aba=nav' : '&aba=covas'));
 }
 function abrirNovaItem(it) {
-  if (S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n)) return toast('Já existe essa parcela com outro tipo neste celular.');
-  const p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx } });
+  if (it.t !== 'Auditoria' && S.parcelas.some(q => q.chave === it.c && +q.nm === +it.n && q.tipo !== 'Auditoria')) return toast('Já existe essa parcela com outro tipo neste celular.');
+  const p = criarParcela({ projId: it.p, projNome: it.f, chave: it.c, nm: +it.n, tipo: it.t, latAlvo: it.la, lonAlvo: it.lo, prog: { m: it.m, di: it.di, dm: it.dm, dx: it.dx, orig: it.orig || null } });
   toast(`Parcela ${it.n} criada · equipe ${S.params.equipe}`);
   ir('#p=' + p.id + '&aba=nav');
 }
 // parcelas distribuídas para a minha equipe hoje (montadas pelo escritório)
-const minhasHoje = () => { const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !S.params.equipe) return []; const ks = (d.equipes || {})[S.params.equipe] || []; return ks.map(k => { const [c, n, t] = k.split('|'); return PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t); }).filter(Boolean); };
+let MH = { chave: '', l: [] };
+// coleta + auditoria (a auditoria vira uma parcela do tipo 'Auditoria', com o tipo original guardado)
+const minhasHoje = () => {
+  const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !S.params.equipe) return [];
+  const ch = PROG.hash + '|' + S.params.equipe + '|' + hoje(); if (MH.chave === ch) return MH.l;
+  const achar = k => { const [c, n, t] = k.split('|'); return PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t); };
+  const col = ((d.equipes || {})[S.params.equipe] || []).map(achar).filter(Boolean);
+  const aud = ((d.auditoria || {})[S.params.equipe] || []).map(achar).filter(Boolean).map(it => Object.assign({}, it, { t: 'Auditoria', orig: it.t, aud: true }));
+  MH = { chave: ch, l: col.concat(aud) }; return MH.l;
+};
 const ehMinha = it => minhasHoje().some(x => x === it);
 function vHoje() {
   const l = minhasHoje().slice().sort((a, b) => String(a.f).localeCompare(b.f) || a.c.localeCompare(b.c) || a.n - b.n);
@@ -546,7 +555,7 @@ function vHoje() {
   l.forEach(it => { const k = it.f + '|' + it.c + '|' + it.t; (porT[k] = porT[k] || []).push(it); });
   app.innerHTML = `<div class="card"><span class="mut">Progresso do dia</span><div class="big">${feitas} / ${l.length} parcelas</div><div class="bar"><i style="width:${feitas / l.length * 100}%"></i></div></div>
     <div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
-    ${Object.entries(porT).map(([k, its]) => { const t = talhaoCad(its[0].c) || {}; return `<div class="card"><h2 style="margin:0">${esc(its[0].f)}</h2><span class="mut">Talhão ${esc(t.talhao || its[0].c)} · ${esc(its[0].c)} · ${esc(its[0].t)}</span>
+    ${Object.entries(porT).map(([k, its]) => { const t = talhaoCad(its[0].c) || {}; return `<div class="card"><h2 style="margin:0">${esc(its[0].f)}</h2>${its[0].aud ? '<span class="pill" style="background:#8e24aa;color:#fff;margin:4px 0;display:inline-block">AUDITORIA</span><br>' : ''}<span class="mut">Talhão ${esc(t.talhao || its[0].c)} · ${esc(its[0].c)} · ${esc(its[0].aud ? 'auditoria de ' + its[0].orig : its[0].t)}</span>
       <div class="codes" style="margin-top:10px">${its.map(it => `<button class="chip pp ${statusIt(it)}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`).join('')}</div></div>`; }).join('')}
     <p class="mut">Você também pode medir qualquer outra parcela da programação completa.</p>`;
   app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrirItem(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
