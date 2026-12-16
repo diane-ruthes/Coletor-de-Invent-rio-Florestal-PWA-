@@ -190,7 +190,7 @@ function docColeta(p) {
 }
 function docStatus(p) {
   const l = covasDe(p.id), a = contAlturas(l);
-  return limpo({ uid: FB.uid, c: p.chave, n: +p.nm, t: p.tipo, p: p.projId, f: (p.tal && p.tal.projNome) || nomeProj(p.projId), e: p.equipe || '', st: p.status,
+  return limpo({ uid: FB.uid, c: p.chave, n: +p.nm, t: p.tipo, o: p.prog && p.prog.orig ? p.prog.orig : null, p: p.projId, f: (p.tal && p.tal.projNome) || nomeProj(p.projId), e: p.equipe || '', st: p.status,
     m: p.prog ? p.prog.m : null, d: (p.dtFim || p.dtIni || '').slice(0, 10), di: p.dtIni || null, df: p.dtFim || null,
     q: l.length, h: l.filter(c => c.altura > 0).length, cv: new Set(l.map(c => c.fila + '/' + c.cova)).size, fa: l.filter(c => codsDe(c).includes('F')).length, hn: a.norm, hd: a.domH, a: 'app', r: hoje() });
 }
@@ -311,7 +311,7 @@ function vHome() {
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 27</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 28</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCfg').onclick = () => ir('#menu');

@@ -189,6 +189,12 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
       <div class="kpi big pend"><span>Pendente</span><b id="aPend"></b><span id="aPendP"></span></div>
       <div class="kpi donut"><svg id="aDon" viewBox="0 0 120 120"></svg><div><span>Percentual do total programado</span><div id="aTipos"></div></div></div>
     </div>
+    <div class="card" id="cMeta"><h2 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Meta de auditoria <span class="mut" style="font-weight:400">mínimo auditado sobre o programado</span><span style="flex:1"></span>
+      <label class="mut" style="font-weight:600">IFC <input id="metaIfc" type="number" min="0" max="100" step="0.5" style="width:64px;min-height:32px;border:1px solid var(--line);border-radius:8px;padding:2px 6px"> % por ano de plantio</label>
+      <label class="mut" style="font-weight:600">IPC <input id="metaIpc" type="number" min="0" max="100" step="0.5" style="width:64px;min-height:32px;border:1px solid var(--line);border-radius:8px;padding:2px 6px"> % por fazenda</label></h2>
+      <div class="duas" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div><h3 style="margin:4px 0 6px;font-size:14px">IFC por ano de plantio</h3><div class="tbl" style="padding:0"><table id="metaIfcT"></table></div></div>
+      <div><h3 style="margin:4px 0 6px;font-size:14px">IPC por fazenda</h3><div class="tbl" style="padding:0;max-height:360px;overflow:auto"><table id="metaIpcT"></table></div></div></div>
+      <p class="mut" style="margin-bottom:0">Auditada = parcela com uma Auditoria recebida (mesmo talhão e número). Usa os filtros de mês e fazenda acima. O ano de plantio vem do cadastro.</p></div>
     <div class="kpis" id="pKpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
     <div class="card"><h2>Parcelas por dia</h2><div class="fig" id="pFig"><svg id="pSvg"></svg></div><div class="leg" id="pLeg"></div></div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Ranking por equipe</h2><div class="tbl" style="padding:0 16px 14px"><table id="pTab"></table></div></div>
@@ -460,7 +466,46 @@ function donut(svg, frac) {
     <circle cx="60" cy="60" r="${r}" fill="none" stroke="#1f7a3f" stroke-width="16" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)" stroke-linecap="${v > 0 && v < 1 ? 'round' : 'butt'}"/>
     <text x="60" y="66" text-anchor="middle" font-size="22" font-weight="800" fill="#0f1a14">${pct(v * 100, 100)}</text>`;
 }
+// ---------- meta de auditoria ----------
+let PLANTIO = null;   // chave do talhão → ano de plantio (do cadastro.txt)
+function carregarPlantio() {
+  if (PLANTIO) return Promise.resolve(PLANTIO);
+  return fetch('cadastro.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+    const ls = t.replace(/^﻿/, '').split(/\r?\n/), cab = (ls[0] || '').split('\t').map(norm);
+    const iC = cab.indexOf('chave'), iP = cab.indexOf('dataplantio'); PLANTIO = new Map();
+    if (iC >= 0 && iP >= 0) ls.slice(1).forEach(l => { const c = l.split('\t'), m = String(c[iP] || '').match(/(\d{4})/); if (c[iC] && m) PLANTIO.set(c[iC].trim(), m[1]); });
+    return PLANTIO;
+  }).catch(() => (PLANTIO = new Map()));
+}
+const metaVal = (id, pad) => { const v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? v : pad; };
+try { $('#metaIfc').value = localStorage.getItem('metaIfc') || 5; $('#metaIpc').value = localStorage.getItem('metaIpc') || 5; } catch (e) { $('#metaIfc').value = 5; $('#metaIpc').value = 5; }
+['#metaIfc', '#metaIpc'].forEach(s => $(s).addEventListener('change', () => { try { localStorage.setItem(s.slice(1), $(s).value); } catch (e) {} produtividade(); }));
+function desenharMeta() {
+  const mes = fMes(), fz = fFz(), m = mes ? mes : '';
+  // parcelas que já têm auditoria recebida (por talhão e número)
+  // com o tipo original (vindo do app) ou, sem ele (Excel importado), vale para o talhão e número
+  const aud = new Set(TRAB.recebidas.filter(r => r.t === 'Auditoria').map(r => r.c + '|' + r.n + '|' + (r.o || '*')));
+  const foiAuditada = i => aud.has(i.c + '|' + i.n + '|' + i.t) || aud.has(i.c + '|' + i.n + '|*');
+  const base = TRAB.itens.filter(i => (!m || i.m === m) && (!fz || i.p === fz));
+  const linha = (rot, l, meta) => {
+    const n = l.length, minimo = Math.ceil(n * meta / 100), feitas = l.filter(foiAuditada).length, ok = feitas >= minimo;
+    return `<tr><td>${rot}</td><td class="r">${n}</td><td class="r">${minimo}</td><td class="r">${feitas}</td><td>${barra(Math.min(feitas, minimo || 1), minimo || 1)} ${pct(feitas, n)}</td><td>${ok ? '<span class="tag" style="background:#e6f4ea;color:var(--ok)">✓ atingida</span>' : `<span class="tag novo">faltam ${minimo - feitas}</span>`}</td></tr>`;
+  };
+  const cab = '<thead><tr><th></th><th class="r">Programadas</th><th class="r">Mínimo</th><th class="r">Auditadas</th><th>Andamento</th><th></th></tr></thead>';
+  const mi = metaVal('#metaIfc', 5), mp = metaVal('#metaIpc', 5);
+  carregarPlantio().then(pl => {
+    const ifc = base.filter(i => i.t === 'IFC'), porAno = {};
+    ifc.forEach(i => { const a = pl.get(i.c) || 'sem data'; (porAno[a] = porAno[a] || []).push(i); });
+    const anos = Object.keys(porAno).sort();
+    $('#metaIfcT').innerHTML = anos.length ? cab.replace('<th></th>', '<th>Plantio</th>') + '<tbody>' + anos.map(a => linha(esc(a), porAno[a], mi)).join('') + (anos.length > 1 ? linha('<b>Total</b>', ifc, mi) : '') + '</tbody>' : '<tr><td class="mut">Sem IFC programado no filtro.</td></tr>';
+  });
+  const ipc = base.filter(i => i.t === 'IPC'), porF = {};
+  ipc.forEach(i => { (porF[i.p] = porF[i.p] || []).push(i); });
+  const fs = Object.entries(porF).sort((x, y) => String(x[1][0].f).localeCompare(y[1][0].f));
+  $('#metaIpcT').innerHTML = fs.length ? cab.replace('<th></th>', '<th>Fazenda</th>') + '<tbody>' + fs.map(([id, l]) => linha(esc(l[0].f), l, mp)).join('') + '</tbody>' : '<tr><td class="mut">Sem IPC programado no filtro.</td></tr>';
+}
 function produtividade() {
+  desenharMeta();
   filtrosProd();
   // andamento da programação: realizado x pendente
   const prog = TRAB.itens.filter(i => (!fMes() || i.m === fMes()) && (!fTp() || i.t === fTp()) && (!fFz() || i.p === fFz()));
@@ -679,7 +724,7 @@ let MODO = 'coleta';
 const grupo = m => (m || MODO) === 'aud' ? (DIST.auditoria = DIST.auditoria || {}) : (DIST.equipes = DIST.equipes || {});
 function donoDe(k, m) { for (const [e, l] of Object.entries(grupo(m))) if (l.includes(k)) return e; return ''; }
 const medida = k => { const [c, n, t] = k.split('|'); return TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === t); };
-const auditada = k => { const [c, n] = k.split('|'); return TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === 'Auditoria'); };
+const auditada = k => { const [c, n, t] = k.split('|'); return TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === 'Auditoria' && (!r.o || r.o === t)); };
 async function carregarDist(data) {
   DIST = { data, equipes: {}, auditoria: {} };
   if (FBA && FBA.adm) { try { const d = await FBA.db.collection('config').doc('dist_' + data).get(); if (d.exists) DIST = Object.assign({ data, equipes: {}, auditoria: {} }, d.data()); } catch (e) { $('#dAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }
@@ -859,7 +904,7 @@ function ouvirStatus() {
     snap.forEach(d => { const x = d.data(); (x.st === 'F' ? fin : abertas).push(Object.assign({ id: d.id }, x)); });
     // a mesma parcela medida por dois celulares: fica a finalização mais recente
     const porChave = new Map(); fin.forEach(x => { const k = x.c + '|' + x.n + '|' + x.t, o = porChave.get(k); if (!o || (x.df || '') > (o.df || '')) porChave.set(k, x); });
-    TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
+    TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, o: x.o || null, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
     EMCOLETA = abertas.length; ABERTAS = abertas;
     if (abaAtual === 'dist') desenharDist();
     $('#nvInfo').innerHTML = `<b>${TRAB.recebidas.length}</b> parcela(s) finalizada(s) recebida(s) automaticamente · <b>${EMCOLETA}</b> em coleta nos celulares.`;
