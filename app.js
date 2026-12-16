@@ -869,6 +869,7 @@ function aCovas(p) {
       <p class="mut" id="conv" style="margin:6px 0 0"></p><div id="avisos"></div>
       <button class="btn pri w" id="salvar" style="min-height:64px;font-size:20px;margin-top:10px">Salvar e próxima cova</button>
       <div class="grid3" style="margin-top:8px"><button class="btn sm" id="fuste">+ Fuste</button><button class="btn sm" id="fila">Nova fila</button><button class="btn sm" id="sair" hidden>Sair da edição</button><button class="btn sm dan" id="cancel" hidden>Excluir</button></div>
+      <div class="grid2" id="insBox" style="margin-top:8px" hidden><button class="btn sm" id="insCova">Inserir cova antes desta</button><button class="btn sm" id="insFuste">Inserir fuste nesta cova</button></div>
       <h2 style="margin-top:14px">Códigos <span class="mut">(até 3)</span></h2>
       <div class="codes" id="chips">${LS.codigos.map(c => `<button class="chip" data-c="${esc(c.cd)}" title="${esc(c.dc)}" aria-label="${esc(c.cd + ' ' + c.dc)}">${esc(c.cd)}</button>`).join('')}</div>
       <p class="mut" id="legenda" style="margin:6px 0 0"></p>
@@ -908,10 +909,13 @@ function aCovas(p) {
     if (h != null && (h < 1.3 || h > 60)) av.push('Altura fora do intervalo esperado');
     $('#avisos').innerHTML = av.map(a => `<div class="alert">⚠ ${esc(a)}</div>`).join('');
   }
+  // inserir: { tipo: 'cova' | 'fuste' } — cova esquecida no meio da parcela
+  let inserir = null;
   const modoEdicao = on => {
-    $('#salvar').textContent = on ? 'Salvar e próxima' : 'Salvar e próxima cova';
-    $('#fuste').hidden = $('#fila').hidden = on; $('#sair').hidden = $('#cancel').hidden = !on;
-    $('#modo').textContent = on ? `Editando ${pos.fila}/${pos.cova}/${pos.fuste}` : '';
+    $('#salvar').textContent = inserir ? (inserir.tipo === 'cova' ? 'Salvar cova inserida' : 'Salvar fuste inserido') : on ? 'Salvar e próxima' : 'Salvar e próxima cova';
+    $('#fuste').hidden = $('#fila').hidden = on || !!inserir; $('#sair').hidden = !(on || inserir); $('#cancel').hidden = !on;
+    $('#insBox').hidden = !on;
+    $('#modo').textContent = inserir ? (inserir.tipo === 'cova' ? `Inserindo nova cova ${pos.fila}/${pos.cova} · as covas seguintes passam a ser ${pos.cova + 1}, ${pos.cova + 2}…` : `Inserindo fuste ${pos.fila}/${pos.cova}/${pos.fuste}`) : on ? `Editando ${pos.fila}/${pos.cova}/${pos.fuste}` : '';
   };
   function carregarEdicao(c, focoAlt) {
     edita = c.id; pos = { fila: c.fila, cova: c.cova, fuste: c.fuste };
@@ -923,13 +927,13 @@ function aCovas(p) {
     if (focoAlt) setTimeout(() => { alt.focus(); alt.select(); }, 250);
   }
   function limpar(novaPos) {
-    edita = null; med.value = ''; alt.value = ''; $('#nota').value = ''; cods = ['N'];
+    edita = null; inserir = null; med.value = ''; alt.value = ''; $('#nota').value = ''; cods = ['N'];
     pos = novaPos || proximaPos(lista); modoEdicao(false); pintaPos(); pintaChips(); pintaTabela(); pintaCont();
   }
   function salvarCova() {
     const ex = exigeDap(), v = num(med.value);
     if (ex && v == null) { toast(`Informe o ${ehCap ? 'CAP' : 'DAP'} ou marque um código sem CAP (ex.: F)`); med.focus(); return; }
-    if (lista.some(c => c.id !== edita && c.fila === pos.fila && c.cova === pos.cova && c.fuste === pos.fuste)) { toast('Já existe essa fila/cova/fuste. Toque na linha para editar.'); return; }
+    if (!(inserir && inserir.tipo === 'cova') && lista.some(c => c.id !== edita && c.fila === pos.fila && c.cova === pos.cova && c.fuste === pos.fuste)) { toast('Já existe essa fila/cova/fuste. Toque na linha para editar.'); return; }
     const dados = {
       fila: pos.fila, cova: pos.cova, fuste: pos.fuste,
       cap: ex && v != null ? (ehCap ? v : +(v * Math.PI).toFixed(1)) : null,
@@ -944,6 +948,13 @@ function aCovas(p) {
       if (prox) { pintaCont(); carregarEdicao(prox, true); toast(`Salvo ${rotulo(atual)} → próxima: ${rotulo(prox)}`); }
       else { limpar(); toast('Fim da parcela: última cova atualizada'); }
       return;
+    }
+    if (inserir) {
+      // cova inserida: todas as covas a partir desta (em qualquer fila) andam um número
+      if (inserir.tipo === 'cova') lista.forEach(c => { if (c.cova >= pos.cova) c.cova++; });
+      const ins = inserir; lista.push(Object.assign({ id: uid() }, dados)); lista.sort(ordem); salvar();
+      toast(ins.tipo === 'cova' ? `Cova ${pos.fila}/${pos.cova} inserida · seguintes renumeradas` : `Fuste ${rotulo(dados)} inserido`);
+      limpar(); return;
     }
     lista.push(Object.assign({ id: uid() }, dados)); lista.sort(ordem);
     if (p.status === 'P') p.status = 'A';
@@ -974,6 +985,15 @@ function aCovas(p) {
   // nova fila: a numeração das covas continua (não volta para 1)
   $('#fila').onclick = () => { pos = { fila: pos.fila + 1, cova: pos.cova, fuste: 1 }; pintaPos(); med.focus(); };
   $('#sair').onclick = () => limpar();
+  const comecarInsercao = tipo => {
+    const c = lista.find(x => x.id === edita); if (!c) return;
+    edita = null; inserir = { tipo };
+    pos = tipo === 'cova' ? { fila: c.fila, cova: c.cova, fuste: 1 } : { fila: c.fila, cova: c.cova, fuste: Math.max(...lista.filter(x => x.fila === c.fila && x.cova === c.cova).map(x => x.fuste)) + 1 };
+    med.value = ''; alt.value = ''; $('#nota').value = ''; cods = ['N'];
+    modoEdicao(false); pintaPos(); pintaChips(); pintaTabela(); setTimeout(() => med.focus(), 100);
+  };
+  $('#insCova').onclick = () => comecarInsercao('cova');
+  $('#insFuste').onclick = () => comecarInsercao('fuste');
   $('#cancel').onclick = () => {
     const i = lista.findIndex(c => c.id === edita); if (i < 0) return;
     const copia = lista.map(c => Object.assign({}, c));          // para desfazer
