@@ -73,6 +73,7 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 .dbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.dbar label.f{margin:0;min-width:180px}
 .modo{display:inline-flex;border:2px solid var(--g);border-radius:10px;overflow:hidden}.modo button{border:0;background:#fff;color:var(--g);font-weight:800;padding:8px 14px;cursor:pointer}.modo button.on{background:var(--g);color:#fff}.modo button[data-modo=aud].on{background:#8e24aa}
 .ch.aud{background:#8e24aa!important;border-color:#8e24aa!important;color:#fff!important;text-decoration:none!important;cursor:pointer}
+.anos{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}.anos button{border:2px solid #8e24aa;background:#fff;color:#6a1b9a;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;text-align:left}.anos button small{display:block;font-weight:600;font-size:11px;color:var(--mut)}.anos button.on{background:#8e24aa;color:#fff}.anos button.on small{color:#f3e5f5}.anos button.ok small{color:var(--ok)}.anos button.on.ok small{color:#c8f2d3}
 .dnav{display:flex;gap:6px;align-items:center}.dnav input{min-height:36px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-weight:700}
 .dgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}@media(max-width:1000px){.dgrid{grid-template-columns:minmax(0,1fr)}}
 #dMap{height:52vh;min-height:360px;border-radius:12px;border:1px solid var(--line);overflow:hidden;margin-bottom:12px;background:#dfe6dc}
@@ -168,6 +169,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <span id="dSalvo" class="mut"></span>
   </div>
   <div id="dAviso"></div>
+  <div class="card anos" id="dAnos" hidden></div>
   <div class="dgrid">
     <div>
       <p class="mut" style="margin:0 0 6px">1. Escolha a equipe · 2. Toque nas parcelas (mapa ou lista) para dar a ela</p>
@@ -720,7 +722,8 @@ fetch('equipes.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.t
   if (abaAtual === 'dist') desenharDist();
 }).catch(() => {});
 // coleta: DIST.equipes = { EQUIPE: ['talhão|parcela|tipo'] } · auditoria: DIST.auditoria = { EQUIPE: ['talhão|parcela|tipo original'] }
-let MODO = 'coleta';
+let MODO = 'coleta', ANO_AUD = '';
+const anoPl = i => (PLANTIO && PLANTIO.get(i.c)) || 'sem data';
 const grupo = m => (m || MODO) === 'aud' ? (DIST.auditoria = DIST.auditoria || {}) : (DIST.equipes = DIST.equipes || {});
 function donoDe(k, m) { for (const [e, l] of Object.entries(grupo(m))) if (l.includes(k)) return e; return ''; }
 const medida = k => { const [c, n, t] = k.split('|'); return TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === t); };
@@ -751,7 +754,7 @@ async function abrirDist() {
 function itensDist() {
   const mk = $('#dMes').value, fz = $('#dFz').value, so = $('#dSoPend').checked;
   if (MODO === 'aud') // só parcelas já medidas (não as que já são de auditoria); "só pendentes" = ainda não auditadas
-    return TRAB.itens.filter(i => i.t !== 'Auditoria' && (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && rec(i) && (!so || !auditada(kIt(i)) || donoDe(kIt(i), 'aud')));
+    return TRAB.itens.filter(i => i.t !== 'Auditoria' && (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && (!ANO_AUD || anoPl(i) === ANO_AUD) && rec(i) && (!so || !auditada(kIt(i)) || donoDe(kIt(i), 'aud')));
   return TRAB.itens.filter(i => (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && (!so || !rec(i) || donoDe(kIt(i), 'coleta')));
 }
 function situacaoEquipe(e, data) {
@@ -767,8 +770,20 @@ function situacaoEquipe(e, data) {
 }
 function desenharDist() {
   if (!$('#dData').value) return;
+  if (!PLANTIO) { carregarPlantio().then(() => desenharDist()); }
   indexarRecebidas();
   const data = $('#dData').value, aud = MODO === 'aud';
+  // botões de ano de plantio (modo auditoria): auditadas / mínimo da meta, sobre o programado do filtro
+  const elA = $('#dAnos'); elA.hidden = !aud;
+  if (aud) {
+    const mk0 = $('#dMes').value, fz0 = $('#dFz').value, meta = metaVal('#metaIfc', 5);
+    const prog = TRAB.itens.filter(i => i.t !== 'Auditoria' && (!mk0 || i.m + '~' + i.t === mk0) && (!fz0 || i.p === fz0));
+    const anos = {}; prog.forEach(i => { (anos[anoPl(i)] = anos[anoPl(i)] || []).push(i); });
+    const ks = Object.keys(anos).sort();
+    if (ANO_AUD && !ks.includes(ANO_AUD)) ANO_AUD = '';
+    elA.innerHTML = '<b style="color:#6a1b9a;margin-right:4px">Ano de plantio:</b>' + `<button data-ano="" class="${!ANO_AUD ? 'on' : ''}">Todos<small>${prog.length} programadas</small></button>` +
+      ks.map(y => { const l = anos[y], min = Math.ceil(l.length * meta / 100), feitas = l.filter(i => auditada(kIt(i))).length, med = l.filter(rec).length; return `<button data-ano="${esc(y)}" class="${ANO_AUD === y ? 'on' : ''} ${feitas >= min ? 'ok' : ''}">${esc(y)}<small>${feitas}/${min} meta · ${med} medidas</small></button>`; }).join('');
+  }
   document.querySelectorAll('#dModo button').forEach(b => b.classList.toggle('on', b.dataset.modo === MODO));
   $('#dSoTxt').textContent = aud ? 'Só não auditadas' : 'Só pendentes';
   const mk = $('#dMes').value, fzs = new Map(); TRAB.itens.filter(i => !mk || i.m + '~' + i.t === mk).forEach(i => fzs.set(i.p, i.f));
@@ -787,7 +802,7 @@ function desenharDist() {
     const d = donoDe(k, 'coleta'); return `<span class="ch ${r ? 'feita' : ''}" data-k="${esc(k)}" title="${esc(r ? 'Medida' + (r.e ? ' por ' + r.e : '') : d ? 'Com ' + d : 'Sem equipe')}" style="${d && !r ? `background:${corEq(d)};border-color:${corEq(d)};color:#fff` : ''}">${esc(i.n)}</span>`;
   };
   $('#dLista').innerHTML = (aud ? '<div class="msg" style="background:#f3e5f5;color:#6a1b9a;margin:0 0 10px">Modo auditoria: aparecem só as parcelas já medidas. Escolha a equipe auditora e toque nas parcelas. A equipe que mediu não pode auditar a própria parcela.</div>' : '') +
-    (Object.keys(porF).length ? Object.entries(porF).sort((x, y) => String(x[1].f).localeCompare(y[1].f)).map(([pid, o]) => `<div class="card" style="padding:10px 14px"><h2 style="margin:0 0 4px">${esc(o.f)}</h2>${Object.entries(o.tal).sort().map(([k, l]) => `<div class="tal"><div class="nm"><b>${esc(l[0].c)}</b>${tagTipo(l[0].t)} <span class="mut">${l[0].di || l[0].dx ? dBr(l[0].di) + '–' + dBr(l[0].dx) : ''}</span><br><button class="btn sm" data-tal="${esc(k)}" style="margin-top:4px">Talhão → equipe</button></div><div>${l.slice().sort((x, y) => x.n - y.n).map(chip).join('')}</div></div>`).join('')}</div>`).join('') : `<p class="mut">${aud ? 'Nenhuma parcela medida neste filtro para auditar.' : 'Nenhuma parcela neste filtro.'}</p>`);
+    (Object.keys(porF).length ? Object.entries(porF).sort((x, y) => String(x[1].f).localeCompare(y[1].f)).map(([pid, o]) => `<div class="card" style="padding:10px 14px"><h2 style="margin:0 0 4px">${esc(o.f)}</h2>${Object.entries(o.tal).sort().map(([k, l]) => `<div class="tal"><div class="nm"><b>${esc(l[0].c)}</b>${tagTipo(l[0].t)} <span class="tag" title="Ano de plantio">${esc(anoPl(l[0]))}</span> <span class="mut">${l[0].di || l[0].dx ? dBr(l[0].di) + '–' + dBr(l[0].dx) : ''}</span><br><button class="btn sm" data-tal="${esc(k)}" style="margin-top:4px">Talhão → equipe</button></div><div>${l.slice().sort((x, y) => x.n - y.n).map(chip).join('')}</div></div>`).join('')}</div>`).join('') : `<p class="mut">${aud ? 'Nenhuma parcela medida neste filtro para auditar.' : 'Nenhuma parcela neste filtro.'}</p>`);
   // mapa
   if (!dMapa) { dMapa = L.map('dMap').setView([-20.5, -53.3], 8); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(dMapa); }
   setTimeout(() => dMapa.invalidateSize(), 50);
@@ -801,7 +816,7 @@ function desenharDist() {
     L.circleMarker([i.la, i.lo], estilo).bindTooltip(`${esc(i.f)}<br>${esc(i.c)} · P${esc(i.n)} · ${esc(i.t)}<br>${txt}`).on('click', () => alternar(k)).addTo(dCamada);
   });
   nomes.forEach(e => { const s = situacaoEquipe(e, data), x = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0]; if (!x) return; const it = TRAB.itens.find(i => i.c === x.c && String(i.n) === String(x.n)); if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:11px;padding:2px 6px;border-radius:6px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 4px #0006">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 24] }) }).addTo(dCamada); });
-  if (pts.length && desenharDist.filtro !== MODO + $('#dMes').value + $('#dFz').value) { dMapa.fitBounds(pts, { padding: [20, 20] }); desenharDist.filtro = MODO + $('#dMes').value + $('#dFz').value; }
+  if (pts.length && desenharDist.filtro !== MODO + ANO_AUD + $('#dMes').value + $('#dFz').value) { dMapa.fitBounds(pts, { padding: [20, 20] }); desenharDist.filtro = MODO + ANO_AUD + $('#dMes').value + $('#dFz').value; }
 }
 function podeDar(k) {
   if (MODO === 'aud') {
@@ -820,6 +835,7 @@ function alternar(k) {
   Object.keys(g).forEach(e => { if (!g[e].length) delete g[e]; });
   salvarDist(); desenharDist();
 }
+$('#dAnos').onclick = e => { const b = e.target.closest('[data-ano]'); if (b) { ANO_AUD = b.dataset.ano; desenharDist.filtro = ''; desenharDist(); } };
 $('#dModo').onclick = e => { const b = e.target.closest('[data-modo]'); if (b) { MODO = b.dataset.modo; $('#dSalvo').textContent = ''; desenharDist(); } };
 $('#dEq').onclick = e => { const b = e.target.closest('[data-eq]'); if (b) { eqAtiva = b.dataset.eq; desenharDist(); } };
 $('#dLista').onclick = e => {
