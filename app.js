@@ -1091,7 +1091,7 @@ function linhasFazenda(projId, soIds) {
     const area = areaParcela(p);
     const cab = [cel(pid), cel(pid), cel(p.chave), cel(+p.nm), cel(p.tipo || 'IPC'), cel(p.forma === 'R' ? 'Retangular' : 'Circular'),
       cel(Math.round(area * 100) / 100), cel(p.forma === 'R' ? num(p.larg) || 0 : 0), cel(p.forma === 'R' ? num(p.comp) || 0 : 0), cel(num(p.decLar) ?? 0), cel(0),
-      di == null ? null : { t: 'n', v: di, z: 'mm-dd-yy' }, df == null ? null : { t: 'n', v: df, z: 'mm-dd-yy' }, cel(p.equipe || ''),
+      di == null ? null : { t: 'n', v: di, z: 'dd/mm/yyyy' }, df == null ? null : { t: 'n', v: df, z: 'dd/mm/yyyy' }, cel(p.equipe || ''),
       { t: 'n', v: p.lat != null ? Math.round(p.lat * 1e6) : 0, z: '#,##0' }, { t: 'n', v: p.lon != null ? Math.round(p.lon * 1e6) : 0, z: '#,##0' }, cel(p.alt != null ? Math.round(p.alt) : 0),
       null, cel(p.obs || null)];
     for (const c of covasDe(p.id).slice().sort(ordem)) {

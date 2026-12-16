@@ -145,7 +145,9 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   </div>
   <div class="card" id="cNuvem" hidden><h2>Recebimento automático (banco de dados)</h2>
     <p id="nvInfo" style="margin-top:0"></p>
-    <label class="f">Fazenda<select id="nvFz"></select></label>
+    <label class="f">Tipo de inventário<select id="nvTp"><option>IFC</option><option>IPC</option><option>IFQ6</option><option>IFQ12</option><option>Auditoria</option></select></label>
+    <div id="nvPer" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">Finalizadas de<input type="date" id="nvDe"></label><label class="f">até<input type="date" id="nvAte"></label></div>
+    <label class="f" id="nvFzL" hidden>Fazenda<select id="nvFz"></select></label>
     <button class="btn g w" id="nvXls">Baixar Excel das coletas (modelo da planilha)</button>
     <div id="nvMsg"></div>
   </div>
@@ -825,8 +827,8 @@ function ouvirStatus() {
     EMCOLETA = abertas.length; ABERTAS = abertas;
     if (abaAtual === 'dist') desenharDist();
     $('#nvInfo').innerHTML = `<b>${TRAB.recebidas.length}</b> parcela(s) finalizada(s) recebida(s) automaticamente · <b>${EMCOLETA}</b> em coleta nos celulares.`;
-    const fzs = new Map(); snap.forEach(d => { const x = d.data(); if (x.a === 'app') fzs.set(x.p, x.f || x.p); });
-    const v = $('#nvFz').value; $('#nvFz').innerHTML = [...fzs.entries()].sort((p, q) => String(p[1]).localeCompare(q[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('') || '<option value="">Nenhuma coleta ainda</option>'; if ([...$('#nvFz').options].some(o => o.value === v)) $('#nvFz').value = v;
+    const fzs = new Map(); snap.forEach(d => { const x = d.data(); if (x.a === 'app' && x.t === 'IPC') fzs.set(x.p, x.f || x.p); });
+    const v = $('#nvFz').value; $('#nvFz').innerHTML = [...fzs.entries()].sort((p, q) => String(p[1]).localeCompare(q[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('') || '<option value="">Nenhuma coleta de IPC ainda</option>'; if ([...$('#nvFz').options].some(o => o.value === v)) $('#nvFz').value = v;
     desenhar(); if (abaAtual === 'prod') produtividade(); if (abaAtual === 'ret') desenharRet();
   }, e => { $('#nvInfo').innerHTML = `<span class="msg err">Sem acesso aos retornos: ${esc(e.message)}</span>`; });
 }
@@ -861,33 +863,53 @@ async function salvarImportadosNuvem(lst) {
 // Excel no modelo da planilha de inventário, a partir das coletas do banco
 const COLS_XLS = ['CD_FAZENDA', 'CD_PROJETO', 'CD_TALHAO', 'NM_PARCELA', 'DC_TIPO_PARCELA', 'DC_FORMA_PARCELA', 'NM_AREA_PARCELA', 'NM_LARG_PARCELA', 'NM_COMP_PARCELA', 'NM_DEC_LAR_PARCELA', 'NM_DEC_COM_PARCELA', 'DT_INICIAL', 'DT_FINAL', 'CD_EQUIPE', 'NM_LATITUDE', 'NM_LONGITUDE', 'NM_ALTITUDE', 'DC_MATERIAL', 'TX_OBSERVACAO', 'NM_FILA', 'NM_COVA', 'NM_FUSTE', 'NM_DAP_ANT', 'NM_ALTURA_ANT', 'NM_CAP_DAP1', 'NM_DAP2', 'NM_DAP', 'NM_ALTURA', 'CD_01', 'CD_02', 'CD_03', 'NM_NOTA', 'DC_MAT_GEN'];
 function serialXls(s) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/); return m ? (Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) - Date.UTC(1899, 11, 30)) / 86400000 : null; }
+// IFC (e demais): extração por período de finalização · IPC: extração por fazenda
+const dIso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+(() => { const d = new Date(); $('#nvAte').value = dIso(d); d.setDate(1); $('#nvDe').value = dIso(d); })();
+const modoXls = () => { const ipc = $('#nvTp').value === 'IPC'; $('#nvPer').style.display = ipc ? 'none' : 'grid'; $('#nvFzL').hidden = !ipc; };
+$('#nvTp').onchange = modoXls; modoXls();
+function planilhaColetas(ps) {
+  const cel = v => v == null || v === '' ? null : typeof v === 'number' ? { t: 'n', v } : { t: 's', v: String(v) };
+  const aoa = [COLS_XLS.map(c => ({ t: 's', v: c }))];
+  ps.forEach(x => {
+    const di = serialXls(x.dtIni), df = serialXls(x.dtFim || x.dtIni), pid = /^\d+$/.test(x.projId) ? +x.projId : x.projId;
+    const cab = [cel(pid), cel(pid), cel(x.chave), cel(x.nm), cel(x.tipo), cel(x.forma === 'R' ? 'Retangular' : 'Circular'), cel(Math.round((x.areaM2 || 0) * 100) / 100), cel(x.forma === 'R' ? x.larg || 0 : 0), cel(x.forma === 'R' ? x.comp || 0 : 0), cel(x.decLar ?? 0), cel(0),
+      di == null ? null : { t: 'n', v: di, z: 'dd/mm/yyyy' }, df == null ? null : { t: 'n', v: df, z: 'dd/mm/yyyy' }, cel(x.equipe || ''),
+      { t: 'n', v: x.lat != null ? Math.round(x.lat * 1e6) : 0, z: '#,##0' }, { t: 'n', v: x.lon != null ? Math.round(x.lon * 1e6) : 0, z: '#,##0' }, cel(x.alt != null ? Math.round(x.alt) : 0), null, null];
+    (x.covas || []).slice().sort((a, b) => a.f - b.f || a.c - b.c || a.u - b.u).forEach(c => {
+      const med = x.capdap === 'D' ? c.dap : c.cap;
+      aoa.push(cab.concat([cel(c.f), cel(c.c), cel(c.u), cel(0), cel(0), cel(med ?? 0), null, c.dap != null ? { t: 'n', v: c.dap, z: '#,##0.00' } : cel(0), cel(c.h ?? 0), cel(c.c1), cel(c.c2), cel(c.c3), cel(c.nota), cel(x.matgen)]));
+    });
+  });
+  const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
+  return { wb, linhas: aoa.length - 1 };
+}
+const maisRecente = ds => { const um = new Map(); ds.forEach(x => { const k = x.chave + '|' + x.nm + '|' + x.tipo, o = um.get(k); if (!o || (x.dtFim || x.dtIni || '') > (o.dtFim || o.dtIni || '')) um.set(k, x); }); return [...um.values()].sort((x, y) => String(x.projNome).localeCompare(y.projNome) || x.chave.localeCompare(y.chave) || x.nm - y.nm); };
+const nomeFaz = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+-\s+[A-Z]{2,4}$/i, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
 $('#nvXls').onclick = async () => {
-  const pid = $('#nvFz').value; if (!pid) return;
+  const tp = $('#nvTp').value;
   $('#nvMsg').innerHTML = '<div class="msg ok">Gerando…</div>';
   try {
-    const q = await FBA.db.collection('coletas').where('projId', '==', pid).get();
-    const ds = []; q.forEach(d => ds.push(d.data()));
-    // uma versão por parcela (a mais recente), como no envio por e-mail
-    const um = new Map(); ds.forEach(x => { const k = x.chave + '|' + x.nm + '|' + x.tipo, o = um.get(k); if (!o || (x.dtFim || x.dtIni || '') > (o.dtFim || o.dtIni || '')) um.set(k, x); });
-    const ps = [...um.values()].sort((x, y) => x.chave.localeCompare(y.chave) || x.nm - y.nm);
-    const cel = v => v == null || v === '' ? null : typeof v === 'number' ? { t: 'n', v } : { t: 's', v: String(v) };
-    const aoa = [COLS_XLS.map(c => ({ t: 's', v: c }))], pidN = /^\d+$/.test(pid) ? +pid : pid;
-    ps.forEach(x => {
-      const di = serialXls(x.dtIni), df = serialXls(x.dtFim || x.dtIni);
-      const cab = [cel(pidN), cel(pidN), cel(x.chave), cel(x.nm), cel(x.tipo), cel(x.forma === 'R' ? 'Retangular' : 'Circular'), cel(Math.round((x.areaM2 || 0) * 100) / 100), cel(x.forma === 'R' ? x.larg || 0 : 0), cel(x.forma === 'R' ? x.comp || 0 : 0), cel(x.decLar ?? 0), cel(0),
-        di == null ? null : { t: 'n', v: di, z: 'mm-dd-yy' }, df == null ? null : { t: 'n', v: df, z: 'mm-dd-yy' }, cel(x.equipe || ''),
-        { t: 'n', v: x.lat != null ? Math.round(x.lat * 1e6) : 0, z: '#,##0' }, { t: 'n', v: x.lon != null ? Math.round(x.lon * 1e6) : 0, z: '#,##0' }, cel(x.alt != null ? Math.round(x.alt) : 0), null, null];
-      (x.covas || []).slice().sort((a, b) => a.f - b.f || a.c - b.c || a.u - b.u).forEach(c => {
-        const med = x.capdap === 'D' ? c.dap : c.cap;
-        aoa.push(cab.concat([cel(c.f), cel(c.c), cel(c.u), cel(0), cel(0), cel(med ?? 0), null, c.dap != null ? { t: 'n', v: c.dap, z: '#,##0.00' } : cel(0), cel(c.h ?? 0), cel(c.c1), cel(c.c2), cel(c.c3), cel(c.nota), cel(x.matgen)]));
-      });
-    });
-    const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
-    const nome = String(ps[0] ? ps[0].projNome : pid).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+-\s+[A-Z]{2,4}$/i, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
-    const tps = [...new Set(ps.map(x => x.tipo))], d = new Date();
-    const arq = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_UA_${tps.length === 1 ? tps[0] : 'IPC'}_${nome}.xlsx`;
+    let ps, arq;
+    const hj = dIso(new Date()).replace(/-/g, '');
+    if (tp === 'IPC') {
+      const pid = $('#nvFz').value; if (!pid) { $('#nvMsg').innerHTML = '<div class="msg err">Escolha a fazenda.</div>'; return; }
+      const q = await FBA.db.collection('coletas').where('projId', '==', pid).get();
+      const ds = []; q.forEach(d => { const x = d.data(); if (x.tipo === 'IPC') ds.push(x); });
+      ps = maisRecente(ds);
+      arq = `${hj}_UA_IPC_${nomeFaz(ps[0] ? ps[0].projNome : pid)}.xlsx`;
+    } else {
+      const de = $('#nvDe').value, ate = $('#nvAte').value;
+      if (!de || !ate || de > ate) { $('#nvMsg').innerHTML = '<div class="msg err">Confira as datas do período.</div>'; return; }
+      const q = await FBA.db.collection('coletas').where('tipo', '==', tp).get();
+      const ds = []; q.forEach(d => { const x = d.data(), dia = (x.dtFim || '').slice(0, 10); if (x.status === 'F' && dia >= de && dia <= ate) ds.push(x); });
+      ps = maisRecente(ds);
+      arq = `${de.replace(/-/g, '')}_a_${ate.replace(/-/g, '')}_UA_${tp}.xlsx`;
+    }
+    if (!ps.length) { $('#nvMsg').innerHTML = `<div class="msg err">Nenhuma parcela ${esc(tp)} ${tp === 'IPC' ? 'nesta fazenda' : 'finalizada neste período'}.</div>`; return; }
+    const { wb, linhas } = planilhaColetas(ps);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); a.download = arq; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
-    $('#nvMsg').innerHTML = `<div class="msg ok">${esc(arq)}: ${ps.length} parcela(s), ${aoa.length - 1} fustes.</div>`;
+    $('#nvMsg').innerHTML = `<div class="msg ok">${esc(arq)}: ${ps.length} parcela(s) de ${new Set(ps.map(x => x.projId)).size} fazenda(s), ${linhas} fustes.</div>`;
   } catch (e) { $('#nvMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 };
 
