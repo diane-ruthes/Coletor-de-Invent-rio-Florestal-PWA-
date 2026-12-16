@@ -1,5 +1,5 @@
 // Service worker: app funciona 100% offline e guarda os blocos de mapa já vistos.
-const VERSAO = 'inv-v24';
+const VERSAO = 'inv-v25';
 const SHELL = [
   './', './index.html', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
@@ -11,7 +11,8 @@ const TILES = 'inv-tiles-v1';
 const MAX_TILES = 4000;
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' busca sempre a versão nova no site (sem usar a cópia guardada pelo navegador)
+  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
