@@ -178,7 +178,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <section class="pg" id="pg-dist" hidden>
   <div class="card dbar">
     <div class="dnav"><button class="btn sm" id="dAnt" aria-label="Dia anterior">◀</button><input type="date" id="dData"><button class="btn sm" id="dProx" aria-label="Próximo dia">▶</button><button class="btn sm" id="dHoje">Hoje</button><button class="btn sm" id="dAmanha">Amanhã</button></div>
-    <label class="f">Programação<select id="dMes"></select></label><label class="f">Fazenda<select id="dFz"></select></label>
+    <label class="f">Programação<select id="dMes"></select></label><label class="f">Fazenda<select id="dFz"></select></label><label class="f">Ordenar<select id="dOrdem"><option value="faz">Por fazenda (A–Z)</option><option value="venc">Por vencimento (data máxima)</option></select></label>
     <div class="modo" id="dModo"><button class="on" data-modo="coleta">Coleta</button><button data-modo="aud">Auditoria</button></div>
     <label class="mut" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dSoPend" checked> <span id="dSoTxt">Só pendentes</span></label>
     <span id="dSalvo" class="mut"></span>
@@ -827,7 +827,7 @@ function desenharDist() {
     const d = donoDe(k, 'coleta'); return `<span class="ch ${r ? 'feita' : ''}" data-k="${esc(k)}" title="${esc(r ? 'Medida' + (r.e ? ' por ' + r.e : '') : d ? 'Com ' + d : 'Sem equipe')}" style="${d && !r ? `background:${corEq(d)};border-color:${corEq(d)};color:#fff` : ''}">${esc(i.n)}</span>`;
   };
   $('#dLista').innerHTML = (aud ? '<div class="msg" style="background:#f3e5f5;color:#6a1b9a;margin:0 0 10px">Modo auditoria: aparecem só as parcelas já medidas. Escolha a equipe auditora e toque nas parcelas. A equipe que mediu não pode auditar a própria parcela.</div>' : '') +
-    (Object.keys(porF).length ? Object.entries(porF).sort((x, y) => String(x[1].f).localeCompare(y[1].f)).map(([pid, o]) => `<div class="card" style="padding:10px 14px"><h2 style="margin:0 0 4px">${esc(o.f)}</h2>${Object.entries(o.tal).sort().map(([k, l]) => `<div class="tal"><div class="nm"><b>${esc(l[0].c)}</b>${tagTipo(l[0].t)} <span class="tag" title="Ano de plantio">${esc(anoPl(l[0]))}</span> <span class="mut">${l[0].di || l[0].dx ? dBr(l[0].di) + '–' + dBr(l[0].dx) : ''}</span><br><button class="btn sm" data-tal="${esc(k)}" style="margin-top:4px">Talhão → equipe</button></div><div>${l.slice().sort((x, y) => x.n - y.n).map(chip).join('')}</div></div>`).join('')}</div>`).join('') : `<p class="mut">${aud ? 'Nenhuma parcela medida neste filtro para auditar.' : 'Nenhuma parcela neste filtro.'}</p>`);
+    (Object.keys(porF).length ? (($('#dOrdem').value === 'venc') ? listaVenc(porF, chip) : Object.entries(porF).sort((x, y) => String(x[1].f).localeCompare(y[1].f)).map(([pid, o]) => `<div class="card" style="padding:10px 14px"><h2 style="margin:0 0 4px">${esc(o.f)}</h2>${Object.entries(o.tal).sort().map(([k, l]) => linhaTal(k, l, chip)).join('')}</div>`).join('')) : `<p class="mut">${aud ? 'Nenhuma parcela medida neste filtro para auditar.' : 'Nenhuma parcela neste filtro.'}</p>`);
   // mapa
   if (!dMapa) { dMapa = L.map('dMap').setView([-20.5, -53.3], 8); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(dMapa); }
   setTimeout(() => dMapa.invalidateSize(), 50);
@@ -842,6 +842,23 @@ function desenharDist() {
   });
   nomes.forEach(e => { const s = situacaoEquipe(e, data), x = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0]; if (!x) return; const it = TRAB.itens.find(i => i.c === x.c && String(i.n) === String(x.n)); if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', iconSize: null, html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:11px;padding:2px 6px;border-radius:6px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 4px #0006">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 24] }) }).addTo(dCamada); });
   if (pts.length && desenharDist.filtro !== MODO + ANO_AUD + $('#dMes').value + $('#dFz').value) { dMapa.fitBounds(pts, { padding: [20, 20] }); desenharDist.filtro = MODO + ANO_AUD + $('#dMes').value + $('#dFz').value; }
+}
+// vencimento: dias até a data máxima (negativo = vencida)
+const diasPara = s => { if (!s) return null; const h = new Date(hojeIso() + 'T12:00'), d = new Date(s + 'T12:00'); return Math.round((d - h) / 86400000); };
+function seloVenc(dx) {
+  const n = diasPara(dx); if (n == null) return '<span class="tag">sem data máxima</span>';
+  const [bg, cor, txt] = n < 0 ? ['#fde8e6', '#b42318', `vencida há ${-n} dia${n === -1 ? '' : 's'}`] : n === 0 ? ['#fde8e6', '#b42318', 'vence hoje'] : n <= 7 ? ['#fff1e6', '#c24f00', `vence em ${n} dia${n === 1 ? '' : 's'}`] : ['#e6f4ea', '#1f7a3f', `vence em ${n} dias`];
+  return `<span class="tag" style="background:${bg};color:${cor}">${txt}</span>`;
+}
+function linhaTal(k, l, chip, comFaz) {
+  return `<div class="tal"><div class="nm">${comFaz ? `<span class="mut" style="display:block">${esc(l[0].f)}</span>` : ''}<b>${esc(l[0].c)}</b>${tagTipo(l[0].t)} <span class="tag" title="Ano de plantio">${esc(anoPl(l[0]))}</span> <span class="mut">${l[0].di || l[0].dx ? dBr(l[0].di) + '–' + dBr(l[0].dx) : ''}</span>${l[0].dx ? '<br>' + seloVenc(l[0].dx) : ''}<br><button class="btn sm" data-tal="${esc(k)}" style="margin-top:4px">Talhão → equipe</button></div><div>${l.slice().sort((x, y) => x.n - y.n).map(chip).join('')}</div></div>`;
+}
+// lista única de talhões, do que vence primeiro para o último (sem data máxima no fim)
+function listaVenc(porF, chip) {
+  const ts = []; Object.values(porF).forEach(o => Object.entries(o.tal).forEach(([k, l]) => ts.push([k, l])));
+  ts.sort((x, y) => (x[1][0].dx || '9999') .localeCompare(y[1][0].dx || '9999') || String(x[1][0].f).localeCompare(y[1][0].f) || x[0].localeCompare(y[0]));
+  const venc = ts.filter(([, l]) => { const n = diasPara(l[0].dx); return n != null && n < 0; }).length, sem7 = ts.filter(([, l]) => { const n = diasPara(l[0].dx); return n != null && n >= 0 && n <= 7; }).length;
+  return `<div class="card" style="padding:10px 14px"><h2 style="margin:0 0 4px">Talhões por vencimento</h2><p class="mut" style="margin:0 0 6px">${venc ? `<b style="color:#b42318">${venc} vencido(s)</b> · ` : ''}${sem7 ? `<b style="color:#c24f00">${sem7} vencendo em até 7 dias</b> · ` : ''}${ts.length} talhão(ões) no filtro</p>${ts.map(([k, l]) => linhaTal(k, l, chip, true)).join('')}</div>`;
 }
 function podeDar(k) {
   if (MODO === 'aud') {
@@ -880,7 +897,7 @@ $('#dAnt').onclick = () => trocarDia(somaDia($('#dData').value, -1));
 $('#dProx').onclick = () => trocarDia(somaDia($('#dData').value, 1));
 $('#dHoje').onclick = () => trocarDia(hojeIso());
 $('#dAmanha').onclick = () => trocarDia(somaDia(hojeIso(), 1));
-['#dMes', '#dFz', '#dSoPend'].forEach(s => $(s).addEventListener('change', desenharDist));
+['#dMes', '#dFz', '#dSoPend', '#dOrdem'].forEach(s => $(s).addEventListener('change', desenharDist));
 $('#dRepetir').onclick = async () => {
   if (!FBA || !FBA.adm) return;
   const ant = somaDia(DIST.data, -1), d = await FBA.db.collection('config').doc('dist_' + ant).get();
