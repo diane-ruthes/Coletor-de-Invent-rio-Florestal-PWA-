@@ -124,6 +124,13 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .leaflet-container{font:inherit}
 .leaflet-tooltip.lbl{background:none;border:0;box-shadow:none;padding:0;font-weight:800;font-size:13px;color:#123d2a}
 .leaflet-tooltip.lbl::before{display:none}
+.sec{display:grid;grid-template-columns:52px repeat(3,minmax(0,1fr));gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.sec b{font-variant-numeric:tabular-nums;font-size:15px}.sec input{min-height:52px;font-size:22px;font-weight:800;text-align:center;border:2px solid var(--line);border-radius:10px;width:100%;font-variant-numeric:tabular-nums;background:var(--card);color:var(--ink)}
+.sec input:focus{border-color:var(--acc);outline:0}.sec small{grid-column:2/-1;color:var(--warn);font-weight:650;font-size:13px}.sec small:empty{display:none}
+.sec.erro input{border-color:#f0a59d}.sec.sh{font-size:13px;color:var(--mut);font-weight:700;text-align:center;border:0;padding:0}.sec.sh span:first-child{text-align:left}
+table.cg{border-collapse:collapse;width:100%;font-size:13px}table.cg th,table.cg td{border:1px solid var(--line);padding:6px 2px;text-align:center;white-space:nowrap}table.cg tbody th{text-align:left;font-variant-numeric:tabular-nums}table.cg th small{display:block;font-weight:500;color:var(--mut);font-size:11px}
+table.cg td{font-weight:800;font-variant-numeric:tabular-nums}table.cg td.ok{background:var(--ok);color:#fff}table.cg td.meio{background:#ffe0c7;color:#8a3a00}table.cg td.falta{background:#fff1e6;color:#c24f00}
+.ok-t{color:var(--ok);font-weight:700;margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -145,6 +152,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 <script src="vendor/firebase/firebase-auth-compat.js"></script>
 <script src="vendor/firebase/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
+<script src="cub-comum.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

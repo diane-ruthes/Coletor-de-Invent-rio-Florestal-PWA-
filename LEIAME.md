@@ -50,3 +50,9 @@ Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por p
 - `manifest.webmanifest`, `icon-*.png`: instalação
 - `cadastro.txt`, `equipes.txt`, `codigos.txt`: dados atualizáveis
 - `vendor/`: Leaflet (mapa) e SheetJS (Excel), incluídos para funcionar offline
+
+
+## Cubagem
+- **Painel → Cubagem:** suba o Excel de recomendação (abas `Recomendacao_Cubagem` e `Coordenadas`). Talhões que já existem são substituídos. Escolha as equipes de cada talhão, acompanhe as classes cubadas × meta e baixe o Excel no modelo `dados` (`AAAAMMDD_CUB_FAZENDA.xlsx`, um por fazenda).
+- **Celular → Cubagem:** talhões da equipe primeiro; grade de classes em **CAP** × HT; nova árvore com CAP, HT, clone, GPS gravado em UTM 22S; seções 0,1 · 0,3 · 0,7 · 1,3 · 2 m e de 1 em 1 m até abaixo da HT (seção 0 opcional); d1 e d2 em cm, casca em mm; perfil do fuste e avisos na hora; aviso e confirmação para árvore fora da classe ou classe já completa.
+- Banco: programação em `config/cubagem`; árvores na coleção `cubagem` (exige as regras atualizadas de `firestore.rules`).

@@ -38,7 +38,7 @@ const ehNormal = c => [c.cod1, c.cod2, c.cod3].filter(Boolean).every(x => x === 
 const NOVO = () => ({
   v: 3,
   params: { coletor: '01', capdap: 'C', dapMin: 4, alturasMedir: 10, dominantes: 4, equipe: '', areaPadrao: 400, inventario: 'IPC', tipo: 'IPC', decLar: null, mapa: 'sat' },
-  parcelas: [], covas: {}
+  parcelas: [], covas: {}, cub: [], cubDel: []
 });
 let S = NOVO();
 let CAD = null;
@@ -72,6 +72,7 @@ async function carregar() {
   PROG = await dbGet('prog');
   const l = await dbGet('listas'); if (l) LS = Object.assign(LS, l);
   if (!LS.codigos || !LS.codigos.length) LS.codigos = CODIGOS_PADRAO;
+  await carregarCub();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 }
 function migrarV3(dado) {
@@ -129,9 +130,10 @@ async function buscarTxt(nome) {
   if (!r.ok) throw new Error(nome + ': HTTP ' + r.status);
   return await r.text();
 }
-let sincronizando = false;
+let sincronizando = false, repetirSync = false;
 async function sincronizar(avisar) {
-  if (sincronizando || !location.protocol.startsWith('http')) return;
+  if (!location.protocol.startsWith('http')) return;
+  if (sincronizando) { repetirSync = true; return; }   // pedido durante outra leitura (ex.: login concluído): roda de novo no fim
   sincronizando = true; const msgs = [];
   try {
     try {
@@ -153,8 +155,9 @@ async function sincronizar(avisar) {
       const t = await buscarTxt('programacao.json'), h = hashTxt(t);
       if (!PROG || PROG.hash !== h) { const d = JSON.parse(t); PROG = { hash: h, atualizado: d.atualizado || '', itens: d.itens || [], recebidas: d.recebidas || [], email: d.email || '', lotes: d.lotes || [], dist: d.dist || null }; dbPut('prog', PROG); msgs.push(`programação (${PROG.itens.length} parcelas)`); }
     } catch (e) {}
-  } finally { sincronizando = false; }
-  if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p) render(); }
+    try { const m = FB ? await lerCub() : ''; if (m) msgs.push(m); } catch (e) {}
+  } finally { sincronizando = false; if (repetirSync) { repetirSync = false; setTimeout(() => sincronizar(false), 50); } }
+  if (msgs.length) { toast('Atualizado: ' + msgs.join(', ')); if (!rota.p && !rota.ca) render(); }
   else if (avisar) toast(navigator.onLine ? 'Cadastro já está atualizado' : 'Sem internet: usando o cadastro salvo');
 }
 window.addEventListener('online', () => sincronizar(false));
@@ -199,6 +202,7 @@ let tNuvem = null, enviandoNuvem = false;
 function agendarNuvem(ms = 8000) { if (!FB) return; clearTimeout(tNuvem); tNuvem = setTimeout(enviarNuvem, ms); }
 async function enviarNuvem() {
   if (!FB || !FB.uid || enviandoNuvem) return;
+  enviarCub();
   const lst = pendNuvem(); if (!lst.length) { pintarNuvem(); return; }
   enviandoNuvem = true; pintarNuvem();
   const ts = firebase.firestore.FieldValue.serverTimestamp();
@@ -215,9 +219,9 @@ async function enviarNuvem() {
 function pintarNuvem() {
   const el = $('#nuvem'); if (!el) return;
   if (!FB) { el.hidden = true; return; }
-  const n = pendNuvem().length; el.hidden = false;
+  const n = pendNuvem().length + cubPend(); el.hidden = false;
   el.className = 'ib nuvem ' + (n ? 'pend' : 'ok');
-  el.title = n ? `${n} parcela(s) aguardando envio automático` : 'Tudo enviado para o banco de dados';
+  el.title = n ? `${n} registro(s) aguardando envio automático` : 'Tudo enviado para o banco de dados';
   el.querySelector('i').textContent = n || '';
 }
 // programação, e-mail e parcelas já medidas por outras equipes vindos do banco
@@ -271,7 +275,7 @@ window.addEventListener('hashchange', render);
 $('#voltar').onclick = () => history.back();
 $('#btnSol').onclick = () => { document.body.classList.toggle('sol'); try { localStorage.setItem('sol', document.body.classList.contains('sol') ? '1' : ''); } catch (e) {} };
 $('#btnMenu').onclick = () => ir('#menu');
-$('#nuvem').onclick = () => { const n = pendNuvem().length; toast(!FB ? 'Banco de dados não configurado' : !FB.uid ? 'Aguardando internet para conectar ao banco de dados' : n ? `${n} parcela(s) na fila: sobem sozinhas quando houver internet` : 'Tudo enviado para o banco de dados ✓'); agendarNuvem(100); };
+$('#nuvem').onclick = () => { const n = pendNuvem().length + cubPend(); toast(!FB ? 'Banco de dados não configurado' : !FB.uid ? 'Aguardando internet para conectar ao banco de dados' : n ? `${n} registro(s) na fila: sobem sozinhos quando houver internet` : 'Tudo enviado para o banco de dados ✓'); agendarNuvem(100); };
 function topo(t, sub, voltar) { $('#titulo').innerHTML = `${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ''}`; $('#voltar').hidden = !voltar; }
 
 let mapa = null, watchId = null, wake = null;
@@ -298,6 +302,9 @@ function render() {
   if (rota.coleta !== undefined) return vColeta();
   if (rota.equipe !== undefined) return vEquipe();
   if (rota.enviar !== undefined) return vEnviar();
+  if (rota.ca) return vCubArv(rota.ca);
+  if (rota.ct) return vCubTal(rota.ct);
+  if (rota.cub !== undefined) return vCub();
   vHome();
 }
 
@@ -309,11 +316,13 @@ function vHome() {
   const abertas = S.parcelas.filter(p => p.status !== 'F');
   app.innerHTML = `<div style="display:grid;gap:14px;margin-top:8px">
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
+    <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 28</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 29</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
+  $('#hCub').onclick = () => ir('#cub');
   $('#hCfg').onclick = () => ir('#menu');
   app.onclick = e => { const li = e.target.closest('[data-p]'); if (li) ir('#p=' + li.dataset.p + '&aba=covas'); };
 }
@@ -330,7 +339,7 @@ function vEquipe() {
     $('#le').innerHTML = lista.filter(x => !nq || norm(x).includes(nq)).map(x => `<li class="it" data-e="${esc(x)}"><div class="t"><b>${esc(x)}</b></div>${x === S.params.equipe ? '<span class="pill F">Última</span>' : ''}</li>`).join('') || '<li class="it mut">Nenhum nome encontrado.</li>';
   };
   desenhar('');
-  const escolher = eq => { S.params.equipe = eq; salvar(); toast('Equipe: ' + eq); location.replace('#coleta'); };
+  const escolher = eq => { S.params.equipe = eq; salvar(); toast('Equipe: ' + eq); location.replace(rota.next ? '#' + rota.next : '#coleta'); };
   $('#busca').oninput = e => desenhar(e.target.value);
   app.onclick = e => { const li = e.target.closest('[data-e]'); if (li) escolher(li.dataset.e); };
   $('#ok').onclick = () => { const v = $('#outro').value.trim().toUpperCase(); if (v) escolher(v); else toast('Digite o nome'); };
@@ -1225,6 +1234,331 @@ function vMenu() {
     d.showModal();
   };
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { const el = $('#arm'); if (el) el.textContent += ` Uso: ${fmt(e.usage / 1048576, 1)} MB · ${S.parcelas.length} parcelas · ${Object.values(S.covas).reduce((s, l) => s + l.length, 0)} fustes.`; });
+}
+
+// ==================== CUBAGEM ====================
+/* Módulo de cubagem do app de campo.
+   Telas: #cub (talhões programados) → #ct=<talhão> (grade de classes em CAP × HT e árvores) → #ca=<árvore> (CAP, HT, seções d1/d2/casca e perfil). */
+let CUBP = null;                 // programação de cubagem (config/cubagem no banco): { itens, coords, eq, atualizado }
+let CUBR = { ts: 0, arv: {} };   // árvores cubadas pelas outras equipes (resumo), para contar as classes
+const ICUB = '<svg viewBox="0 0 24 24"><path d="M9 21l1-18h4l1 18z"/><path d="M9.6 9h4.8M9.3 15h5.4"/><path d="M4 21h16"/></svg>';
+
+async function carregarCub() { CUBP = await dbGet('cubprog'); CUBR = (await dbGet('cubrec')) || { ts: 0, arv: {} }; if (!Array.isArray(S.cub)) S.cub = []; if (!Array.isArray(S.cubDel)) S.cubDel = []; }
+
+// ---------- banco de dados ----------
+const sigCub = a => hashTxt(JSON.stringify([a.n, a.e, a.dt, a.cap, a.ht, a.clone, a.x, a.y, a.s0, a.st, a.s]));
+const cubPend = () => (S.cub || []).filter(a => a.cap && (a.s || []).length && a.nuvemSig !== sigCub(a)).length + (S.cubDel || []).length;
+function docCub(a) {
+  return limpo({ uid: FB.uid, id: a.id, f: a.f, fn: a.fn || '', c: a.c, tal: a.tal || '', n: a.n, e: a.e || '', dt: a.dt, cr: a.cr, cap: a.cap ?? null, ht: a.ht ?? null, clone: a.clone || '', x: a.x ?? null, y: a.y ?? null, prec: a.prec ?? null,
+    s0: !!a.s0, st: a.st, del: false, s: (a.s || []).map(s => ({ h: s.h, a: s.a ?? null, b: s.b ?? null, c: s.c ?? null })) });
+}
+function enviarCub() {
+  if (!FB || !FB.uid) return;
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  (S.cubDel || []).slice().forEach(id => {
+    FB.db.collection('cubagem').doc(id).set({ uid: FB.uid, id, del: true, ts }, { merge: true })
+      .then(() => { S.cubDel = S.cubDel.filter(x => x !== id); salvar(); }).catch(e => console.warn('cub del', e));
+  });
+  (S.cub || []).filter(a => a.cap && (a.s || []).length && a.nuvemSig !== sigCub(a)).forEach(a => {
+    const sig = sigCub(a);
+    FB.db.collection('cubagem').doc(a.id).set(Object.assign(docCub(a), { ts }))
+      .then(() => { if (sigCub(a) === sig) { a.nuvemSig = sig; dbPut('estado', S); pintarNuvem(); } }).catch(e => console.warn('cub', e));
+  });
+}
+// programação e árvores das outras equipes (só o que mudou desde a última leitura)
+async function lerCub() { 
+  if (!FB || !FB.uid) return '';
+  let msg = '';
+  try {
+    const d = await FB.db.collection('config').doc('cubagem').get();
+    if (d.exists) { const x = d.data(); if (!CUBP || CUBP.atualizado !== x.atualizado) { const novo = !CUBP; CUBP = { itens: x.itens || [], coords: x.coords || {}, eq: x.eq || {}, atualizado: x.atualizado || '' }; dbPut('cubprog', CUBP); msg = `cubagem (${new Set(CUBP.itens.map(i => i.c)).size} talhões)`; if (!novo) msg = 'programação de cubagem'; } }
+  } catch (e) { console.warn('cubprog', e); }
+  try {
+    const q = await FB.db.collection('cubagem').where('ts', '>', firebase.firestore.Timestamp.fromMillis(CUBR.ts || 0)).orderBy('ts').get();
+    if (!q.empty) {
+      q.forEach(d => { const x = d.data(), t = x.ts && x.ts.toMillis ? x.ts.toMillis() : 0; if (t > CUBR.ts) CUBR.ts = t; if (x.del) delete CUBR.arv[d.id]; else CUBR.arv[d.id] = { c: x.c, n: x.n, cap: x.cap, ht: x.ht, clone: x.clone, e: x.e }; });
+      dbPut('cubrec', CUBR);
+    }
+  } catch (e) { console.warn('cubrec', e); }
+  return msg;
+}
+
+// ---------- apoio ----------
+const cubTal = chave => (CUBP ? CUBP.itens.filter(i => i.c === chave) : []);
+const arvsTal = chave => (S.cub || []).filter(a => a.c === chave);
+// todas as árvores do talhão (deste celular + outras equipes) com CAP e HT
+function todasTal(chave, exceto) {
+  const loc = arvsTal(chave), ids = new Set(loc.map(a => a.id));
+  return loc.filter(a => a.id !== exceto && a.cap && a.ht && (a.s || []).length).map(a => ({ cap: a.cap, ht: a.ht, clone: a.clone, n: a.n }))
+    .concat(Object.entries(CUBR.arv).filter(([id, x]) => x.c === chave && !ids.has(id) && id !== exceto && x.cap && x.ht).map(([, x]) => x));
+}
+// contagem por linha da programação: { item → feitas }, mais as fora da programação
+function contagem(chave, exceto) {
+  const its = cubTal(chave), cont = new Map(its.map(i => [i, 0])); let fora = 0;
+  todasTal(chave, exceto).forEach(a => { const i = CUB.classeDe(its, a.cap / Math.PI, a.ht, a.clone); if (i) cont.set(i, cont.get(i) + 1); else fora++; });
+  return { its, cont, fora };
+}
+const nomeFzCub = f => (CAD && CAD.projetos[f] && CAD.projetos[f].nome) || ((S.cub || []).find(a => a.f === f && a.fn && a.fn !== f) || {}).fn || f;
+const talLabel = chave => { const t = talhaoCad(chave); return t ? t.talhao : chave; };
+function autoPontoEl(el) {
+  if (S.params.autoDec === false) return;
+  const d = el.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  el.value = !d ? '' : d.length === 1 ? '0.' + d : d.slice(0, -1) + '.' + d.slice(-1);
+}
+const imCub = () => S.params.autoDec !== false ? 'numeric' : 'decimal';
+const f1 = v => v == null ? '' : (S.params.autoDec !== false ? Number(v).toFixed(1) : String(v));
+
+// ---------- lista de talhões ----------
+function vCub() {
+  if (!S.params.equipe) return location.replace('#equipe&next=cub');
+  topo('Cubagem', 'Equipe ' + S.params.equipe, true);
+  const its = CUBP ? CUBP.itens : [], eq = S.params.equipe;
+  const tals = [...new Set(its.map(i => i.c))];
+  const minhas = tals.filter(c => (CUBP.eq && CUBP.eq[c] || []).includes(eq));
+  const linhaTal = c => {
+    const { its: l, cont } = contagem(c), meta = l.reduce((s, i) => s + i.m, 0), feitas = l.reduce((s, i) => s + Math.min(cont.get(i), i.m), 0);
+    const loc = arvsTal(c).filter(a => a.st !== 'F' && a.cap).length;
+    return `<li class="it" data-ct="${esc(c)}"><div class="t"><b>Talhão ${esc(talLabel(c))}</b><span class="mut">${esc([...new Set(l.map(i => i.e))].join(', '))}${l[0] && l[0].i ? ' · ' + esc(l[0].i) + ' anos' : ''}${loc ? ` · <b style="display:inline;font-size:14px;color:#c24f00">${loc} em andamento</b>` : ''}</span>
+      <div class="bar"><i style="width:${meta ? feitas / meta * 100 : 0}%"></i></div></div><span class="pill ${feitas >= meta ? 'F' : 'A'}">${feitas}/${meta}</span></li>`;
+  };
+  const grupo = (titulo, cs) => {
+    if (!cs.length) return '';
+    const porFz = {}; cs.forEach(c => { const f = (its.find(i => i.c === c) || {}).f; (porFz[f] = porFz[f] || []).push(c); });
+    return `<h2 style="margin:14px 4px 8px;font-size:17px">${titulo}</h2>` + Object.entries(porFz).map(([f, l]) => `<div class="card" style="padding:0"><p style="margin:0;padding:10px 12px 0;font-weight:800">${esc(nomeFzCub(f))}</p><ul class="list">${l.sort().map(linhaTal).join('')}</ul></div>`).join('');
+  };
+  const fzLoc = [...new Set((S.cub || []).filter(a => a.cap).map(a => a.f))];
+  const avulsos = [...new Set((S.cub || []).map(a => a.c))].filter(c => !tals.includes(c));
+  app.innerHTML = `${!CUBP ? `<div class="card empty">${ICUB}<p><b>Nenhuma programação de cubagem recebida.</b></p><p class="mut">Abra o app com internet para receber. Você ainda pode cubar um talhão fora da programação.</p></div>` : ''}
+    ${grupo('Meus talhões', minhas)}${grupo(minhas.length ? 'Outros talhões programados' : 'Talhões programados', tals.filter(c => !minhas.includes(c)))}
+    ${avulsos.length ? `<h2 style="margin:14px 4px 8px;font-size:17px">Fora da programação</h2><div class="card" style="padding:0"><ul class="list">${avulsos.map(c => `<li class="it" data-ct="${esc(c)}"><div class="t"><b>Talhão ${esc(talLabel(c))}</b><span class="mut">${esc(nomeFzCub(c.slice(0, 4)))} · ${arvsTal(c).length} árvore(s)</span></div></li>`).join('')}</ul></div>` : ''}
+    <button class="btn w" id="avulso" style="margin:4px 0 12px">Cubar talhão fora da programação</button>
+    ${fzLoc.length ? `<div class="card"><h2>Exportar Excel</h2><p class="mut" style="margin-top:0">Árvores cubadas neste celular, no modelo "dados". As cubagens também sobem sozinhas para o banco de dados.</p><div style="display:grid;gap:8px">${fzLoc.map(f => `<button class="btn g" data-xf="${esc(f)}">${esc(nomeFzCub(f))} · ${(S.cub || []).filter(a => a.f === f && a.cap).length} árvores</button>`).join('')}</div></div>` : ''}`;
+  app.onclick = e => {
+    const t = e.target.closest('[data-ct]'); if (t) return ir('#ct=' + encodeURIComponent(t.dataset.ct));
+    const x = e.target.closest('[data-xf]'); if (x) return exportarCub(x.dataset.xf);
+  };
+  $('#avulso').onclick = escolherAvulso;
+}
+function escolherAvulso() {
+  const d = $('#dlg'), ops = CAD ? CAD.talhoes.map(t => `<option value="${esc(t.chave)}">${esc(nomeProj(t.projId))} ${esc(t.talhao)}</option>`).join('') : '';
+  d.innerHTML = `<h2 style="margin-top:0">Talhão fora da programação</h2><label class="f">Chave do talhão (ex.: 6163077-01)<input id="avC" list="avL" autocomplete="off"></label><datalist id="avL">${ops}</datalist>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-r="0">Cancelar</button><button class="btn g" data-r="1">Abrir</button></div>`;
+  d.onclick = e => { const r = e.target.closest('[data-r]'); if (!r) return; const v = $('#avC').value.trim(); if (r.dataset.r === '1' && !v) return toast('Digite a chave do talhão'); d.close(); if (r.dataset.r === '1') ir('#ct=' + encodeURIComponent(v)); };
+  d.showModal(); setTimeout(() => $('#avC').focus(), 50);
+}
+
+// ---------- talhão: grade de classes e árvores ----------
+function gradeHtml(chave, destaque) {
+  const { its, cont, fora } = contagem(chave);
+  if (!its.length) return '<p class="mut">Talhão sem programação: qualquer árvore pode ser cubada.</p>';
+  const porE = {}; its.forEach(i => (porE[i.e] = porE[i.e] || []).push(i));
+  return Object.entries(porE).map(([e, l]) => {
+    const ds = [...new Map(l.map(i => [i.d.join(), i.d])).values()].sort((a, b) => a[0] - b[0]);
+    const hs = [...new Map(l.map(i => [i.h.join(), i.h])).values()].sort((a, b) => a[0] - b[0]);
+    return `<p style="margin:8px 0 4px;font-weight:800">${esc(e || 'Clone não informado')}</p><div class="scroll"><table class="tb cg"><thead><tr><th>CAP <small>HT (m) →</small></th>${hs.map(h => `<th>${h[0]}–${h[1]}</th>`).join('')}</tr></thead><tbody>${ds.map(d => `<tr><th>${CUB.capFaixa(d).replace(' – ', '–')}<small>DAP ${d[0]}–${d[1]}</small></th>${hs.map(h => {
+      const it = l.find(i => i.d.join() === d.join() && i.h.join() === h.join()); if (!it) return '<td></td>';
+      const f = cont.get(it), ok = f >= it.m;
+      return `<td class="${ok ? 'ok' : f ? 'meio' : 'falta'}${it === destaque ? ' alvo' : ''}">${f}/${it.m}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }).join('') + (fora ? `<p class="mut" style="margin:6px 0 0">${fora} árvore(s) fora das classes programadas.</p>` : '');
+}
+function vCubTal(chave) {
+  const its = cubTal(chave), t = talhaoCad(chave), f = (its[0] && its[0].f) || (t && t.projId) || chave.slice(0, 4);
+  topo('Talhão ' + talLabel(chave), nomeFzCub(f) + ' · Cubagem', true);
+  const { its: l, cont } = contagem(chave), meta = l.reduce((s, i) => s + i.m, 0), feitas = l.reduce((s, i) => s + Math.min(cont.get(i), i.m), 0);
+  const co = CUBP && CUBP.coords && CUBP.coords[chave];
+  const arvs = arvsTal(chave).slice().sort((a, b) => b.n - a.n);
+  const eqs = CUBP && CUBP.eq && CUBP.eq[chave] || [];
+  app.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Classes a cubar</h2>${meta ? `<span class="pill ${feitas >= meta ? 'F' : 'A'}">${feitas} de ${meta}</span>` : ''}</div>
+      <p class="mut" style="margin:4px 0 8px">Procure a árvore pelo CAP. Verde = classe completa; laranja = faltam árvores.${eqs.length ? ' Equipes: ' + esc(eqs.join(', ')) + '.' : ''}</p>${gradeHtml(chave)}</div>
+    <button class="btn pri w" id="nova" style="min-height:64px;font-size:20px;margin-bottom:12px">+ Nova árvore</button>
+    ${co ? `<div class="card" style="padding:0;overflow:hidden"><div id="cMap" style="height:220px"></div><p class="mut" id="cDist" style="margin:0;padding:8px 12px">Ponto do talhão: UTM ${fmt(co[0], 0)} / ${fmt(co[1], 0)}</p></div>` : ''}
+    <div class="card" style="padding:0"><h2 style="padding:12px 12px 0">Árvores deste celular (${arvs.length})</h2><ul class="list">${arvs.map(a => {
+      const v = CUB.verificar(a), ok = a.st === 'F';
+      return `<li class="it" data-ca="${esc(a.id)}"><div class="t"><b>Árvore ${a.n}${a.clone ? ' · ' + esc(a.clone) : ''}</b><span class="mut">CAP ${fmt(a.cap, 1)} · HT ${fmt(a.ht, 1)} · ${(a.s || []).filter(s => s.a != null && s.b != null).length}/${(a.s || []).length} seções${v.total ? ` · <b style="display:inline;font-size:14px;color:var(--warn)">${v.total} aviso(s)</b>` : ''}</span></div><span class="pill ${ok ? 'F' : 'A'}">${ok ? 'Concluída' : 'Medindo'}</span></li>`;
+    }).join('') || '<li class="it mut">Nenhuma árvore ainda.</li>'}</ul></div>`;
+  $('#nova').onclick = () => {
+    const n = Math.max(0, ...todasTal(chave).map(a => +a.n || 0), ...arvsTal(chave).map(a => +a.n || 0)) + 1;
+    const clones = [...new Set(its.map(i => i.e).filter(Boolean))];
+    const a = { id: uid(), f: String(f), fn: nomeFzCub(f), c: chave, tal: talLabel(chave), n, e: S.params.equipe, dt: hoje(), cr: agora(), cap: null, ht: null,
+      clone: clones.length === 1 ? clones[0] : (clones.length ? '' : (t && t.matgen) || ''), x: null, y: null, s0: false, s: [], st: 'A' };
+    S.cub.push(a); salvar(); ir('#ca=' + a.id);
+  };
+  app.onclick = e => { const li = e.target.closest('[data-ca]'); if (li) ir('#ca=' + li.dataset.ca); };
+  if (co && window.L) {
+    try {
+      const [la, lo] = utm2llCub(co[0], co[1]);
+      mapa = criarMapa($('#cMap')); mapa.setView([la, lo], 15);
+      L.circleMarker([la, lo], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff6b00', fillOpacity: 1 }).addTo(mapa).bindTooltip('Talhão ' + talLabel(chave), { permanent: true, direction: 'right', className: 'lbl' });
+      let eu = null;
+      if (navigator.geolocation) watchId = navigator.geolocation.watchPosition(p => {
+        const ll = [p.coords.latitude, p.coords.longitude];
+        if (!eu) eu = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(mapa); else eu.setLatLng(ll);
+        const dm = mapa.distance(ll, [la, lo]), el = $('#cDist'); if (el) el.textContent = `Você está a ${dm >= 1000 ? fmt(dm / 1000, 1) + ' km' : fmt(dm, 0) + ' m'} do ponto do talhão`;
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+    } catch (er) { console.warn(er); }
+  }
+}
+function utm2llCub(E, N, zona = 22) {
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), k0 = 0.9996, ep2 = e2 / (1 - e2);
+  const x = E - 500000, M = (N - 10000000) / k0, mu = M / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256)), e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu);
+  const C1 = ep2 * Math.cos(p1) ** 2, T1 = Math.tan(p1) ** 2, N1 = a / Math.sqrt(1 - e2 * Math.sin(p1) ** 2), R1 = a * (1 - e2) / (1 - e2 * Math.sin(p1) ** 2) ** 1.5, D = x / (N1 * k0);
+  const lat = p1 - (N1 * Math.tan(p1) / R1) * (D ** 2 / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * ep2) * D ** 4 / 24);
+  const lon = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * ep2 + 24 * T1 ** 2) * D ** 5 / 120) / Math.cos(p1);
+  return [lat * 180 / Math.PI, (zona * 6 - 183) + lon * 180 / Math.PI];
+}
+
+// ---------- árvore: CAP, HT, seções e perfil ----------
+function gpsArv(a) {
+  if (!navigator.geolocation) return toast('GPS indisponível neste aparelho');
+  const el = $('#gTxt'); if (el) el.textContent = 'Obtendo posição…';
+  let melhor = null, k = 0;
+  const w = navigator.geolocation.watchPosition(p => { k++; if (!melhor || p.coords.accuracy < melhor.coords.accuracy) melhor = p; if (melhor.coords.accuracy <= 5 || k >= 8) fim(); },
+    er => { navigator.geolocation.clearWatch(w); clearTimeout(tm); const e2 = $('#gTxt'); if (e2) e2.textContent = 'GPS: ' + (er.code === 1 ? 'permissão negada' : 'sem sinal'); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+  const tm = setTimeout(fim, 20000);
+  function fim() {
+    navigator.geolocation.clearWatch(w); clearTimeout(tm); if (!melhor) return;
+    const [x, y] = CUB.ll2utm(melhor.coords.latitude, melhor.coords.longitude, 22);
+    a.x = x; a.y = y; a.prec = Math.round(melhor.coords.accuracy); salvar();
+    const e2 = $('#gTxt'); if (e2) e2.innerHTML = txtGps(a);
+  }
+}
+const txtGps = a => a.x != null ? `UTM 22S · X <b>${Math.round(a.x)}</b> · Y <b>${Math.round(a.y)}</b> <span class="mut">(±${a.prec ?? '?'} m)</span>` : 'Sem coordenada';
+function textoClasse(a) {
+  if (!a.cap || !a.ht) return '';
+  const its = cubTal(a.c), dap = a.cap / Math.PI, it = CUB.classeDe(its, dap, a.ht, a.clone);
+  const refD = its[0] && its[0].d, refH = its[0] && its[0].h, cd = it ? it.d : CUB.classePadrao(dap, refD), ch = it ? it.h : CUB.classePadrao(a.ht, refH);
+  let st = '';
+  if (its.length) {
+    if (!it) st = `<div class="alert">Fora da programação: nenhuma árvore a cubar nesta classe${a.clone ? ' para ' + esc(a.clone) : ''}.</div>`;
+    else { const f = contagem(a.c, a.id).cont.get(it); st = f >= it.m ? `<div class="alert">Classe já completa (${f} de ${it.m}).</div>` : `<p class="ok-t">✓ Classe programada: faltam ${it.m - f} de ${it.m}</p>`; }
+  }
+  return `<p class="mut" style="margin:6px 0 0">DAP ${fmt(dap, 1)} cm · classe CAP <b>${CUB.capFaixa(cd)}</b> · HT <b>${ch[0]}–${ch[1]}</b></p>${st}`;
+}
+// árvore fora da classe ou com classe já completa → pede confirmação
+async function confirmaClasse(a) {
+  const its = cubTal(a.c); if (!its.length) return true;
+  const it = CUB.classeDe(its, a.cap / Math.PI, a.ht, a.clone);
+  if (!it) return confirmar(`Esta árvore (CAP ${fmt(a.cap, 1)}, HT ${fmt(a.ht, 1)}) está fora das classes programadas para o talhão. Medir mesmo assim?`, 'Medir mesmo assim');
+  const f = contagem(a.c, a.id).cont.get(it);
+  if (f >= it.m) return confirmar(`A classe CAP ${CUB.capFaixa(it.d)} × HT ${it.h[0]}–${it.h[1]} já está completa (${f} de ${it.m}). Medir mesmo assim?`, 'Medir mesmo assim');
+  return true;
+}
+function refazerSecoes(a) {
+  const ant = new Map((a.s || []).map(s => [s.h, s]));
+  const hs = new Set(CUB.secoes(a.ht, a.s0));
+  (a.s || []).forEach(s => { if ((s.a != null || s.b != null || s.c != null) && (s.h !== 0 || a.s0)) hs.add(s.h); });   // nunca perde o que já foi digitado
+  a.s = [...hs].sort((x, y) => x - y).map(h => ant.get(h) || { h, a: null, b: null, c: null });
+}
+function perfilSvg(a, v) {
+  const l = (a.s || []).map(s => ({ h: s.h, d: CUB.dSec(s), av: v.porSec.has(s.h) })).filter(s => s.d != null);
+  if (l.length < 2) return '<p class="mut" style="margin:0">O perfil aparece quando houver duas seções medidas.</p>';
+  const W = 320, H = 260, ml = 34, mb = 22, mt = 8, mr = 10, hx = Math.max(a.ht || 0, ...l.map(s => s.h)), dx = Math.max(...l.map(s => s.d)) / 2 * 1.1;
+  const X = r => ml + (W - ml - mr) / 2 + r / dx * (W - ml - mr) / 2, Y = h => H - mb - h / hx * (H - mb - mt);
+  const dir = l.map(s => `${X(s.d / 2).toFixed(1)},${Y(s.h).toFixed(1)}`), esq = l.map(s => `${X(-s.d / 2).toFixed(1)},${Y(s.h).toFixed(1)}`).reverse();
+  const topo = a.ht ? `${X(0).toFixed(1)},${Y(a.ht).toFixed(1)}` : '';
+  const grade = [0, 5, 10, 15, 20, 25, 30, 35, 40].filter(h => h <= hx).map(h => `<line x1="${ml}" x2="${W - mr}" y1="${Y(h)}" y2="${Y(h)}" stroke="#e3e8e1"/><text x="${ml - 4}" y="${Y(h) + 4}" text-anchor="end" font-size="10" fill="#55635a">${h}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:420px;display:block;margin:auto" role="img" aria-label="Perfil do fuste">${grade}
+    <polygon points="${dir.concat(topo ? [topo] : [], esq).join(' ')}" fill="#cfe6d6" stroke="#1f6b45" stroke-width="1.5"/>
+    ${l.map(s => `<circle cx="${X(s.d / 2)}" cy="${Y(s.h)}" r="${s.av ? 5 : 2.5}" fill="${s.av ? '#b42318' : '#1f6b45'}"/>`).join('')}
+    <text x="${W - mr}" y="${H - 6}" text-anchor="end" font-size="10" fill="#55635a">diâmetro máx. ${fmt(dx * 2 / 1.1, 1)} cm</text><text x="4" y="${mt + 4}" font-size="10" fill="#55635a">m</text></svg>`;
+}
+function vCubArv(id) {
+  const a = (S.cub || []).find(x => x.id === id); if (!a) return ir('#cub');
+  topo(`Árvore ${a.n} · Talhão ${a.tal || a.c}`, `${a.fn || a.f} · ${a.e || ''}`, true);
+  if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => wake = null); }).catch(() => {});
+  const clones = [...new Set(cubTal(a.c).map(i => i.e).filter(Boolean))], t = talhaoCad(a.c);
+  if (t && t.matgen && !clones.includes(t.matgen)) clones.push(t.matgen);
+  if (a.clone && !clones.includes(a.clone)) clones.push(a.clone);
+  app.innerHTML = `<div class="card"><div class="grid2">
+      <label class="f num">CAP (cm)<input id="cap" inputmode="${imCub()}" autocomplete="off" enterkeyhint="next" value="${esc(f1(a.cap))}"></label>
+      <label class="f num">Altura total (m)<input id="ht" inputmode="${imCub()}" autocomplete="off" enterkeyhint="done" value="${esc(f1(a.ht))}"></label></div>
+      <div id="cls"></div>
+      <div class="grid2" style="margin-top:10px"><label class="f">Clone<select id="clone"><option value="">—</option>${clones.map(c => `<option ${c === a.clone ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="f">Data<input id="dt" type="date" value="${esc(a.dt)}"></label></div>
+      <label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-weight:650"><input type="checkbox" id="s0" ${a.s0 ? 'checked' : ''} style="width:24px;height:24px"> Medir seção 0 (base, opcional)</label>
+      <p style="margin:10px 0 0" id="gTxt">${txtGps(a)}</p><button class="btn sm" id="gps" style="margin-top:6px">${a.x != null ? 'Regravar GPS' : 'Gravar GPS da árvore'}</button></div>
+    <button class="btn pri w" id="medir" style="min-height:60px;font-size:19px;margin-bottom:12px" ${a.s.length ? 'hidden' : ''}>Medir seções</button>
+    <div id="secCard" ${a.s.length ? '' : 'hidden'}>
+      <div class="card" style="padding:10px"><h2>Seções <span class="mut">(d1 e d2 em cm, casca em mm)</span></h2>
+        <div class="sec sh"><span>Altura</span><span>d1</span><span>d2</span><span>Casca</span></div><div id="secs"></div>
+        <div class="grid2" style="margin-top:8px"><button class="btn sm" id="maisSec">+ Seção acima</button><button class="btn sm" id="menosSec">− Remover última</button></div></div>
+      <div class="card"><h2>Perfil do fuste</h2><div id="perfil"></div><div id="avG"></div></div>
+      ${a.st === 'F' ? '<div class="card"><b>Árvore concluída.</b> Pode corrigir os valores; as mudanças sobem sozinhas.</div><button class="btn g w" id="outra" style="min-height:60px;font-size:19px;margin-bottom:12px">+ Próxima árvore</button>' : '<button class="btn pri w" id="fim" style="min-height:64px;font-size:20px;margin-bottom:12px">Finalizar árvore</button>'}
+    </div>
+    <button class="btn dan w" id="del">Excluir árvore</button>`;
+  const cls = () => { $('#cls').innerHTML = textoClasse(a); };
+  const atualizar = () => {
+    const v = CUB.verificar(a);
+    (a.s || []).forEach((s, i) => { const r = document.getElementById('av' + i); if (r) r.textContent = (v.porSec.get(s.h) || []).join(' · '); const row = document.getElementById('sr' + i); if (row) row.classList.toggle('erro', v.porSec.has(s.h)); });
+    $('#perfil').innerHTML = perfilSvg(a, v);
+    $('#avG').innerHTML = v.gerais.map(g => `<div class="alert">${esc(g)}</div>`).join('');
+  };
+  const campos = () => [...document.querySelectorAll('#secs input')];
+  const desenharSecs = () => {
+    $('#secs').innerHTML = a.s.map((s, i) => `<div class="sec" id="sr${i}"><b>${String(s.h).replace('.', ',')} m</b>${['a', 'b', 'c'].map(k => `<input data-i="${i}" data-k="${k}" inputmode="${imCub()}" autocomplete="off" enterkeyhint="next" value="${esc(f1(s[k]))}" aria-label="${k === 'a' ? 'd1' : k === 'b' ? 'd2' : 'casca'} a ${s.h} m">`).join('')}<small id="av${i}"></small></div>`).join('');
+    atualizar();
+  };
+  cls(); if (a.s.length) desenharSecs();
+  if (a.x == null) gpsArv(a);
+  const cap = $('#cap'), ht = $('#ht');
+  cap.onfocus = ht.onfocus = e => setTimeout(() => { try { e.target.select(); } catch (er) {} }, 0);
+  cap.oninput = () => { autoPontoEl(cap); a.cap = num(cap.value); salvar(); cls(); if (a.s.length) atualizar(); };
+  ht.oninput = () => { autoPontoEl(ht); a.ht = num(ht.value); salvar(); cls(); };
+  ht.onchange = () => { if (a.s.length && a.ht) { refazerSecoes(a); salvar(); desenharSecs(); } };
+  cap.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ht.focus(); } };
+  ht.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ht.blur(); if (!a.s.length) $('#medir').click(); else { const c = campos().find(x => !x.value); if (c) c.focus(); } } };
+  $('#clone').onchange = e => { a.clone = e.target.value; salvar(); cls(); };
+  $('#dt').onchange = e => { if (e.target.value) { a.dt = e.target.value; salvar(); } };
+  $('#s0').onchange = e => { a.s0 = e.target.checked; if (a.s.length) { if (a.s0 && !a.s.some(s => s.h === 0)) a.s.unshift({ h: 0, a: null, b: null, c: null }); if (!a.s0) a.s = a.s.filter(s => s.h !== 0); desenharSecs(); } salvar(); };
+  $('#gps').onclick = () => gpsArv(a);
+  $('#medir').onclick = async () => {
+    if (!a.cap || !a.ht) { toast('Digite o CAP e a altura total'); (a.cap ? ht : cap).focus(); return; }
+    if (!(await confirmaClasse(a))) return;
+    refazerSecoes(a); salvar(); $('#medir').hidden = true; $('#secCard').hidden = false; desenharSecs();
+    const c = campos()[0]; if (c) { c.focus(); c.scrollIntoView({ block: 'center' }); }
+  };
+  const secs = $('#secs');
+  secs.onfocusin = e => { if (e.target.matches('input')) setTimeout(() => { try { e.target.select(); } catch (er) {} }, 0); };
+  secs.oninput = e => { const el = e.target; if (!el.dataset.k) return; autoPontoEl(el); a.s[+el.dataset.i][el.dataset.k] = num(el.value); salvar(); atualizar(); };
+  secs.onkeydown = e => { if (e.key !== 'Enter' || !e.target.dataset.k) return; e.preventDefault(); const l = campos(), i = l.indexOf(e.target); if (l[i + 1]) { l[i + 1].focus(); l[i + 1].scrollIntoView({ block: 'center', behavior: 'smooth' }); } else { e.target.blur(); const b = $('#fim'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
+  $('#maisSec').onclick = () => { const u = a.s.length ? a.s[a.s.length - 1].h : 0; a.s.push({ h: u < 2 ? 2 : Math.floor(u) + 1, a: null, b: null, c: null }); salvar(); desenharSecs(); const l = campos(); l[l.length - 3].focus(); };
+  $('#menosSec').onclick = async () => {
+    const u = a.s[a.s.length - 1]; if (!u) return;
+    if ((u.a != null || u.b != null) && !(await confirmar(`Remover a seção de ${u.h} m (já tem valores)?`, 'Remover', true))) return;
+    a.s.pop(); salvar(); desenharSecs();
+  };
+  const fim = $('#fim');
+  if (fim) fim.onclick = async () => {
+    const v = CUB.verificar(a), itens = v.gerais.slice();
+    v.porSec.forEach((l, h) => l.forEach(t => itens.push(`${String(h).replace('.', ',')} m: ${t}`)));
+    if (a.x == null) itens.push('sem coordenada GPS');
+    const its = cubTal(a.c);
+    if (its.length && a.cap && a.ht && !CUB.classeDe(its, a.cap / Math.PI, a.ht, a.clone)) itens.push('árvore fora das classes programadas');
+    if (itens.length && !(await confirmar('Há pontos para conferir:', 'Finalizar mesmo assim', false, itens.slice(0, 12).concat(itens.length > 12 ? [`… e mais ${itens.length - 12}`] : []), 'Deseja finalizar a árvore mesmo assim?'))) return;
+    a.st = 'F'; salvar(); toast(`Árvore ${a.n} concluída`); location.replace('#ct=' + encodeURIComponent(a.c));
+  };
+  const outra = $('#outra'); if (outra) outra.onclick = () => location.replace('#ct=' + encodeURIComponent(a.c));
+  $('#del').onclick = async () => {
+    if (!(await confirmar(`Excluir a árvore ${a.n} e todas as seções?`, 'Excluir', true))) return;
+    S.cub = S.cub.filter(x => x !== a); if (a.nuvemSig) S.cubDel.push(a.id); salvar(); toast('Árvore excluída'); location.replace('#ct=' + encodeURIComponent(a.c));
+  };
+  if (!a.cap) setTimeout(() => cap.focus(), 100);
+}
+
+// ---------- Excel ----------
+function exportarCub(f) {
+  const l = (S.cub || []).filter(a => a.f === f && a.cap);
+  const abertas = l.filter(a => a.st !== 'F');
+  const go = () => {
+    const { aoa, n } = CUB.linhas(l, x => nomeFzCub(x), false);
+    if (!n) return toast('Nenhuma árvore com seções medidas.');
+    baixar(CUB.planilha(aoa, XLSX), CUB.nomeArquivo(nomeFzCub(f)));
+    toast(`Exportado: ${n} árvores, ${aoa.length - 1} seções`);
+  };
+  if (abertas.length) confirmar(`${abertas.length} árvore(s) ainda não finalizada(s): ${abertas.map(a => a.tal + ' nº ' + a.n).join(', ')}.`, 'Exportar assim mesmo').then(ok => ok && go());
+  else go();
 }
 
 // ---------- início ----------

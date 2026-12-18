@@ -8,6 +8,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
+table.cg{width:auto;border-collapse:collapse;margin:6px 0}table.cg th,table.cg td{border:1px solid var(--line);padding:4px 8px;text-align:center}table.cg td{font-weight:800}table.cg td.ok{background:var(--ok);color:#fff}table.cg td.meio{background:#ffe0c7;color:#8a3a00}table.cg td.falta{background:#fff1e6;color:#c24f00}table.cg tbody th{text-align:left}table.cg th small{display:block;font-weight:500;color:var(--mut)}
+.eqch{display:inline-flex;align-items:center;gap:4px;background:var(--lg);border-radius:999px;padding:2px 4px 2px 10px;margin:2px;font-size:13px;font-weight:700}.eqch button{border:0;background:none;cursor:pointer;font-weight:800;color:var(--warn)}
 /* VOICE: painel de escritório, sóbrio e direto.
    IDEA: a mesa de programação — cronograma do mês virando parcelas no mapa das equipes.
    PICTURE: mapa das parcelas programadas ao lado da lista mês → fazenda → talhão.
@@ -119,6 +121,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
   <button data-pg="eqd"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span><b>Equipes no dia</b><small>Onde cada equipe está</small></span></button>
   <button data-pg="dist"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/><path d="M19 4l2 2-4 4"/></svg><span><b>Distribuição do dia</b><small>Parcelas de cada equipe</small></span></button>
+  <button data-pg="cub"><svg viewBox="0 0 24 24"><path d="M9 21l1-18h4l1 18z"/><path d="M9.6 9h4.8M9.3 15h5.4"/><path d="M4 21h16"/></svg><span><b>Cubagem</b><small>Recomendação, equipes e andamento</small></span></button>
   <button data-pg="prod"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Produtividade</b><small>Realizado, pendente e equipes</small></span></button>
   <button data-pg="pub"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></svg><span><b>Publicar</b><small>Enviar para os celulares e ajustes</small></span></button>
 </nav>
@@ -197,6 +200,31 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     </div>
   </div>
 </section>
+<section class="pg" id="pg-cub" hidden>
+  <div id="cAviso"></div>
+  <div class="duas">
+    <div>
+      <div class="card"><h2><span class="n">1</span>Subir recomendação de cubagem (.xlsx)</h2>
+        <div class="drop" id="cDrop"><b>Arraste o arquivo aqui</b><br><span class="mut">ou clique para escolher · ex.: Recomendacao_Cubagem_6161.xlsx (abas Recomendacao_Cubagem e Coordenadas)</span></div>
+        <input type="file" id="cArq" accept=".xlsx,.xls" multiple hidden>
+        <div id="cLido"></div>
+        <button class="btn g w" id="cAdd" style="margin-top:10px" hidden>Adicionar à programação de cubagem</button>
+      </div>
+      <div class="card"><h2><span class="n">2</span>Exportar Excel (modelo "dados")</h2>
+        <label class="f">Fazenda<select id="cFz"></select></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">De<input type="date" id="cDe"></label><label class="f">Até<input type="date" id="cAte"></label></div>
+        <label class="mut" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" id="cSoFin" checked> Só árvores finalizadas</label>
+        <button class="btn pri w" id="cExp">Baixar Excel</button><div id="cExpMsg"></div>
+        <p class="mut">Um arquivo por fazenda: <code>AAAAMMDD_CUB_FAZENDA.xlsx</code>. nm_arvore recomeça em cada talhão (ordem de medição) e id_arv segue o arquivo todo.</p>
+      </div>
+    </div>
+    <div>
+      <div class="kpis" id="cKpis"></div>
+      <div id="cMap" style="height:380px;border-radius:12px;border:1px solid var(--line);overflow:hidden;margin-bottom:14px;background:#dfe6dc"></div>
+      <div id="cLista"><p class="mut">Carregando…</p></div>
+    </div>
+  </div>
+</section>
 <section class="pg" id="pg-prod" hidden>
     <div class="card filtros"><label class="f">Mês da programação<select id="pMes"></select></label><label class="f">Tipo<select id="pTp"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
       <label class="f">Equipe<select id="pEq"></select></label><label class="f">Coleta de<input type="date" id="pDe"></label><label class="f">até<input type="date" id="pAte"></label>
@@ -245,6 +273,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <script src="vendor/firebase/firebase-auth-compat.js"></script>
 <script src="vendor/firebase/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
+<script src="cub-comum.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -439,14 +468,14 @@ const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString(
 const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
 const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
 let abaAtual = 'prog';
-const PAGINAS = { prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
+const PAGINAS = { prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', cub: 'cubagem', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
 function mostrar(pg) {
   if (!PAGINAS[pg]) pg = 'prog';
   abaAtual = pg;
   document.querySelectorAll('#side button').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
   if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
-  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet();
+  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub();
   window.scrollTo(0, 0);
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
@@ -1001,7 +1030,7 @@ function iniciarFirebaseAdm() {
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
     const leitura = u && u.isAnonymous;
     $('#fbUser').hidden = !(FBA.user || leitura); if (leitura) $('#fbUser').textContent = 'Somente visualização';
-    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); }
+    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
     // sem login: entra só para ver (as regras do banco não deixam gravar)
     if (!u) FBA.auth.signInAnonymously().catch(() => {});
@@ -1127,6 +1156,118 @@ fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok 
   mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1)) || 'prog');
   iniciarFirebaseAdm();
 });
+// ==================== CUBAGEM ====================
+let CPROG = { itens: [], coords: {}, eq: {}, atualizado: '' }, cubLido = false, CARV = new Map(), cubOuvir = null, cMapa = null, cCamada = null, CNOVO = null;
+const fmtC = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+async function abrirCub() {
+  if (!cMapa && window.L) { cMapa = L.map('cMap').setView([-20.5, -53.3], 8); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(cMapa); }
+  else if (cMapa) setTimeout(() => cMapa.invalidateSize(), 50);
+  if (!FBA || !FBA.auth.currentUser) { $('#cAviso').innerHTML = '<div class="msg err">Conectando ao banco de dados…</div>'; return; }
+  $('#cAviso').innerHTML = FBA.adm ? '' : '<div class="msg err" style="margin:0 0 12px">Somente visualização. Entre com seu e-mail (botão "Entrar" no topo) para subir a recomendação e distribuir as equipes.</div>';
+  if (!cubLido) { try { const d = await FBA.db.collection('config').doc('cubagem').get(); if (d.exists) CPROG = Object.assign({ itens: [], coords: {}, eq: {} }, d.data()); cubLido = true; } catch (e) { $('#cAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }
+  if (!cubOuvir) cubOuvir = FBA.db.collection('cubagem').onSnapshot(snap => { CARV = new Map(); snap.forEach(d => { const x = d.data(); if (!x.del && x.cap) CARV.set(d.id, x); }); desenharCub(); },
+    e => { $('#cAviso').innerHTML = `<div class="msg err">Não foi possível ler as cubagens: ${esc(e.message)}. Confira se as regras do banco (firestore.rules) foram atualizadas com a coleção "cubagem".</div>`; });
+  carregarPlantio().then(desenharCub);
+  desenharCub();
+}
+async function salvarCub(txt) {
+  if (!FBA || !FBA.adm) { $('#cAviso').innerHTML = '<div class="msg err">Entre com seu e-mail para gravar.</div>'; return false; }
+  CPROG.atualizado = agora();
+  try { await FBA.db.collection('config').doc('cubagem').set({ itens: CPROG.itens, coords: CPROG.coords, eq: CPROG.eq || {}, atualizado: CPROG.atualizado }); $('#cAviso').innerHTML = `<div class="msg ok" style="margin:0 0 12px">${esc(txt || 'Salvo')} ✓ (as equipes recebem ao abrir o app com internet)</div>`; return true; }
+  catch (e) { $('#cAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return false; }
+}
+const nomeFzC = f => NOMEFZ.get(String(f)) || ([...CARV.values()].find(a => a.f === f && a.fn) || {}).fn || f;
+function contCub(c) {
+  const its = CPROG.itens.filter(i => i.c === c), cont = new Map(its.map(i => [i, 0])), arvs = [...CARV.values()].filter(a => a.c === c && (a.s || []).length); let fora = 0;
+  arvs.forEach(a => { const i = CUB.classeDe(its, a.cap / Math.PI, a.ht, a.clone); if (i) cont.set(i, cont.get(i) + 1); else fora++; });
+  const meta = its.reduce((s, i) => s + i.m, 0), feitas = its.reduce((s, i) => s + Math.min(cont.get(i), i.m), 0);
+  return { its, cont, fora, arvs, meta, feitas };
+}
+function gradeCub(k) {
+  const porE = {}; k.its.forEach(i => (porE[i.e] = porE[i.e] || []).push(i));
+  return Object.entries(porE).map(([e, l]) => {
+    const ds = [...new Map(l.map(i => [i.d.join(), i.d])).values()].sort((a, b) => a[0] - b[0]), hs = [...new Map(l.map(i => [i.h.join(), i.h])).values()].sort((a, b) => a[0] - b[0]);
+    return `<div style="display:inline-block;vertical-align:top;margin-right:18px"><b>${esc(e || '—')}</b><table class="cg"><thead><tr><th>CAP / DAP <small>HT (m) →</small></th>${hs.map(h => `<th>${h[0]}–${h[1]}</th>`).join('')}</tr></thead><tbody>${ds.map(d => `<tr><th>${CUB.capFaixa(d)}<small>DAP ${d[0]}–${d[1]}</small></th>${hs.map(h => { const it = l.find(i => i.d.join() === d.join() && i.h.join() === h.join()); if (!it) return '<td></td>'; const f = k.cont.get(it); return `<td class="${f >= it.m ? 'ok' : f ? 'meio' : 'falta'}" title="${it.disp != null ? it.disp + ' árvores disponíveis no IPC' : ''}">${f}/${it.m}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }).join('');
+}
+function desenharCub() {
+  const tals = [...new Set(CPROG.itens.map(i => i.c))], ks = new Map(tals.map(c => [c, contCub(c)]));
+  const meta = [...ks.values()].reduce((s, k) => s + k.meta, 0), feitas = [...ks.values()].reduce((s, k) => s + k.feitas, 0);
+  const foraProgT = [...new Set([...CARV.values()].map(a => a.c))].filter(c => !tals.includes(c));
+  const fora = [...ks.values()].reduce((s, k) => s + k.fora, 0) + [...CARV.values()].filter(a => foraProgT.includes(a.c)).length;
+  $('#cKpis').innerHTML = `<div class="kpi"><b>${tals.length}</b><span>talhões programados</span></div><div class="kpi"><b>${meta}</b><span>árvores a cubar</span></div><div class="kpi"><b style="color:var(--ok)">${feitas}</b><span>cubadas na meta · ${pct(feitas, meta)}</span></div><div class="kpi"><b style="color:#546e7a">${fora}</b><span>fora das classes</span></div>`;
+  // mapa
+  if (cMapa) {
+    if (cCamada) cCamada.remove(); cCamada = L.layerGroup().addTo(cMapa); const pts = [];
+    tals.forEach(c => { const co = CPROG.coords[c]; if (!co) return; const ll = utm2ll(co[0], co[1], 22), k = ks.get(c); pts.push(ll);
+      L.circleMarker(ll, { radius: 9, color: '#fff', weight: 2, fillColor: k.feitas >= k.meta ? '#1f7a3f' : k.feitas ? '#ff6b00' : '#fff1e6', fillOpacity: 1 }).addTo(cCamada).bindTooltip(`${c} · ${k.feitas}/${k.meta}`, { permanent: true, direction: 'right', className: 'lbl' }); });
+    [...CARV.values()].forEach(a => { if (a.x && a.y) { const ll = utm2ll(a.x, a.y, 22); L.circleMarker(ll, { radius: 3, color: '#1a73e8', weight: 1, fillOpacity: 1 }).addTo(cCamada).bindTooltip(`${a.c} nº ${a.n} · ${a.e || ''}`); } });
+    if (pts.length && !cMapa._cubFit) { cMapa.fitBounds(pts, { padding: [40, 40], maxZoom: 14 }); cMapa._cubFit = true; }
+  }
+  // lista por fazenda
+  const porFz = {}; tals.concat(foraProgT).forEach(c => { const f = (CPROG.itens.find(i => i.c === c) || [...CARV.values()].find(a => a.c === c) || {}).f || c.slice(0, 4); (porFz[f] = porFz[f] || []).push(c); });
+  const optEq = c => '<option value="">+ equipe</option>' + EQUIPES.filter(e => !((CPROG.eq || {})[c] || []).includes(e)).map(e => `<option>${esc(e)}</option>`).join('');
+  const abertos = new Set([...document.querySelectorAll('#cLista details.faz[open]')].map(d => d.dataset.c));
+  $('#cLista').innerHTML = Object.entries(porFz).sort((a, b) => String(nomeFzC(a[0])).localeCompare(nomeFzC(b[0]))).map(([f, cs]) => {
+    const m = cs.reduce((s, c) => s + (ks.get(c) || { meta: 0 }).meta, 0), fe = cs.reduce((s, c) => s + (ks.get(c) || { feitas: 0 }).feitas, 0);
+    return `<details class="mes" open><summary>${esc(nomeFzC(f))} <span class="mut">${f} · ${cs.length} talhão(ões) · ${fe}/${m} ${barra(fe, m || 1)}</span></summary>${cs.sort().map(c => {
+      const k = ks.get(c) || { its: [], arvs: [...CARV.values()].filter(a => a.c === c), meta: 0, feitas: 0, fora: 0 }, eqs = (CPROG.eq || {})[c] || [];
+      const arvs = k.arvs.slice().sort((a, b) => String(a.dt).localeCompare(String(b.dt)) || String(a.cr || '').localeCompare(String(b.cr || '')));
+      return `<details class="faz" data-c="${esc(c)}" ${abertos.has(c) ? 'open' : ''}><summary><b>${esc(c)}</b> <span class="mut">${k.its.length ? `${esc([...new Set(k.its.map(i => i.e))].join(', '))} · ${k.its[0].i ?? '?'} anos · ${k.feitas}/${k.meta}` : 'fora da programação'} · ${arvs.length} árvore(s)${k.fora ? ` · ${k.fora} fora das classes` : ''}</span>${eqs.map(e => `<span class="tag">${esc(e)}</span>`).join(' ')}</summary>
+        <div class="tbl">${k.its.length ? `<div style="margin:6px 0">Equipes: ${eqs.map(e => `<span class="eqch">${esc(e)}${FBA && FBA.adm ? `<button data-cxeq="${esc(c)}" data-e="${esc(e)}" title="Remover">×</button>` : ''}</span>`).join('') || '<span class="mut">nenhuma (todas veem o talhão)</span>'} ${FBA && FBA.adm ? `<select data-caeq="${esc(c)}" style="min-height:30px;border:1px solid var(--line);border-radius:8px">${optEq(c)}</select> <button class="btn sm dan" data-cdel="${esc(c)}">Remover talhão</button>` : ''}</div>${gradeCub(k)}` : ''}
+        ${arvs.length ? `<table><thead><tr><th class="r">Nº</th><th>Equipe</th><th>Data</th><th>Clone</th><th class="r">CAP</th><th class="r">DAP</th><th class="r">HT</th><th class="r">Seções</th><th>Avisos</th><th>Situação</th></tr></thead><tbody>${arvs.map((a, i) => { const v = CUB.verificar(a); return `<tr><td class="r">${i + 1}</td><td>${esc(a.e)}</td><td>${dBr(a.dt)}</td><td>${esc(a.clone)}</td><td class="r">${fmtC(a.cap)}</td><td class="r">${fmtC(a.cap / Math.PI)}</td><td class="r">${fmtC(a.ht)}</td><td class="r">${(a.s || []).length}</td><td>${v.total ? `<span class="tag novo" title="${esc(v.gerais.concat([...v.porSec].map(([h, l]) => h + ' m: ' + l.join(', '))).join('\n'))}">${v.total}</span>` : '<span class="mut">—</span>'}</td><td>${a.st === 'F' ? '<span class="tag">concluída</span>' : '<span class="tag novo">medindo</span>'}</td></tr>`; }).join('')}</tbody></table>` : ''}</div></details>`;
+    }).join('')}</details>`;
+  }).join('') || '<p class="mut">Nenhuma recomendação de cubagem ainda. Suba o Excel ao lado.</p>';
+  // filtro de exportação
+  const fzs = [...new Set([...CARV.values()].map(a => a.f))], sel = $('#cFz'), v = sel.value;
+  sel.innerHTML = '<option value="">Todas (um arquivo por fazenda)</option>' + fzs.map(f => `<option value="${esc(f)}">${esc(nomeFzC(f))}</option>`).join(''); if ([...sel.options].some(o => o.value === v)) sel.value = v;
+}
+$('#cLista').addEventListener('change', async e => {
+  const s = e.target.closest('[data-caeq]'); if (!s || !s.value) return;
+  const c = s.dataset.caeq; CPROG.eq = CPROG.eq || {}; CPROG.eq[c] = (CPROG.eq[c] || []).concat(s.value); await salvarCub(`${s.value} → talhão ${c}`); desenharCub();
+});
+$('#cLista').addEventListener('click', async e => {
+  const x = e.target.closest('[data-cxeq]');
+  if (x) { e.preventDefault(); const c = x.dataset.cxeq; CPROG.eq[c] = (CPROG.eq[c] || []).filter(q => q !== x.dataset.e); await salvarCub('Equipe removida'); desenharCub(); return; }
+  const d = e.target.closest('[data-cdel]');
+  if (d) { e.preventDefault(); const c = d.dataset.cdel; if (!confirm(`Remover o talhão ${c} da programação de cubagem? As árvores já cubadas continuam no banco.`)) return;
+    CPROG.itens = CPROG.itens.filter(i => i.c !== c); delete CPROG.coords[c]; if (CPROG.eq) delete CPROG.eq[c]; await salvarCub(`Talhão ${c} removido`); desenharCub(); }
+});
+// leitura da recomendação
+function lerCubArquivos(files) {
+  CNOVO = { itens: [], coords: {}, avisos: [], arqs: [] };
+  Promise.all([...files].map(f => f.arrayBuffer().then(b => { const r = CUB.lerRecomendacao(XLSX.read(b), XLSX); CNOVO.itens.push(...r.itens); Object.assign(CNOVO.coords, r.coords); CNOVO.avisos.push(...r.avisos.map(a => f.name + ': ' + a)); CNOVO.arqs.push(f.name); })))
+    .then(() => {
+      const tals = [...new Set(CNOVO.itens.map(i => i.c))], subst = tals.filter(c => CPROG.itens.some(i => i.c === c)), semCo = tals.filter(c => !CNOVO.coords[c] && !CPROG.coords[c]);
+      $('#cLido').innerHTML = !CNOVO.itens.length ? '<div class="msg err">Nenhuma linha de recomendação encontrada. O arquivo precisa da aba com as colunas Estrato, Classe DAP, Classe Altura, Arvores a Cubar, Fazenda e Talhão.</div>'
+        : `<div class="msg ok">${CNOVO.arqs.map(esc).join(', ')}: <b>${tals.length} talhão(ões)</b>, ${CNOVO.itens.length} classes, <b>${CNOVO.itens.reduce((s, i) => s + i.m, 0)} árvores a cubar</b>.</div>
+          ${subst.length ? `<div class="msg err">Já programados (serão substituídos): ${subst.map(esc).join(', ')}</div>` : ''}${semCo.length ? `<div class="msg err">Sem coordenada: ${semCo.map(esc).join(', ')}</div>` : ''}${CNOVO.avisos.length ? `<div class="msg err">${CNOVO.avisos.slice(0, 8).map(esc).join('<br>')}</div>` : ''}`;
+      $('#cAdd').hidden = !CNOVO.itens.length;
+    }).catch(e => { $('#cLido').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; });
+}
+$('#cDrop').onclick = () => $('#cArq').click();
+$('#cArq').onchange = e => { if (e.target.files.length) lerCubArquivos(e.target.files); e.target.value = ''; };
+$('#cDrop').ondragover = e => { e.preventDefault(); $('#cDrop').classList.add('on'); };
+$('#cDrop').ondragleave = () => $('#cDrop').classList.remove('on');
+$('#cDrop').ondrop = e => { e.preventDefault(); $('#cDrop').classList.remove('on'); if (e.dataTransfer.files.length) lerCubArquivos(e.dataTransfer.files); };
+$('#cAdd').onclick = async () => {
+  if (!CNOVO) return; const tals = new Set(CNOVO.itens.map(i => i.c));
+  const antes = { itens: CPROG.itens, coords: Object.assign({}, CPROG.coords) };
+  CPROG.itens = CPROG.itens.filter(i => !tals.has(i.c)).concat(CNOVO.itens); Object.assign(CPROG.coords, CNOVO.coords);
+  if (await salvarCub(`${tals.size} talhão(ões) adicionados à cubagem`)) { CNOVO = null; $('#cLido').innerHTML = ''; $('#cAdd').hidden = true; } else { CPROG.itens = antes.itens; CPROG.coords = antes.coords; }
+  desenharCub();
+};
+$('#cExp').onclick = () => {
+  const f = $('#cFz').value, de = $('#cDe').value, ate = $('#cAte').value, soF = $('#cSoFin').checked;
+  const l = [...CARV.values()].filter(a => (!f || a.f === f) && (!de || a.dt >= de) && (!ate || a.dt <= ate) && (!soF || a.st === 'F'));
+  const fzs = [...new Set(l.map(a => a.f))]; let tot = 0;
+  fzs.forEach((fz, k) => {
+    const { aoa, n } = CUB.linhas(l.filter(a => a.f === fz), nomeFzC, true); if (!n) return; tot += n;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([CUB.planilha(aoa, XLSX)])); a.download = CUB.nomeArquivo(nomeFzC(fz));
+    setTimeout(() => { document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); }, k * 400);
+  });
+  $('#cExpMsg').innerHTML = tot ? `<div class="msg ok">${tot} árvore(s) em ${fzs.length} arquivo(s).</div>` : '<div class="msg err">Nenhuma árvore com esses filtros.</div>';
+};
 }
 </script>
 </body>
