@@ -977,9 +977,9 @@ function desenharVisao() {
   const info = eqs.map(e => {
     const col = ((VDIST.equipes || {})[e] || []).map(k => ({ k, aud: false })), aud = ((VDIST.auditoria || {})[e] || []).map(k => ({ k, aud: true }));
     const l = col.concat(aud).map(x => { const it = itemK(x.k), [c, n, t] = x.k.split('|');
-      const feita = x.aud ? !!TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === 'Auditoria' && (!r.o || r.o === t)) : !!TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === t);
+      const rr = x.aud ? TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === 'Auditoria' && (!r.o || r.o === t)) : TRAB.recebidas.find(r => r.c === c && String(r.n) === n && r.t === t), feita = !!rr, por = rr && rr.e && rr.e !== e ? rr.e : '';
       const ag = ABERTAS.some(a => a.e === e && a.c === c && String(a.n) === n && (a.di || '').slice(0, 10) === data);
-      return Object.assign({ c, n: +n, t, it, feita, ag }, x); });
+      return Object.assign({ c, n: +n, t, it, feita, ag, por }, x); });
     const s = situacaoEquipe(e, data);
     tot += l.length; feitas += l.filter(x => x.feita).length; if (s.ab) agoraN++;
     return { e, l, s };
@@ -991,7 +991,7 @@ function desenharVisao() {
     return `<div class="vc" style="--c:${corEq(e)}"><h3><i style="width:14px;height:14px;border-radius:50%;background:${corEq(e)}"></i>${esc(e)}<span style="flex:1"></span><span class="mut">${fe}/${l.length}</span></h3>
       <div class="bar" style="height:8px;border-radius:8px;background:#e7ece5;overflow:hidden;margin-top:6px"><i style="display:block;height:100%;width:${l.length ? fe / l.length * 100 : 0}%;background:${corEq(e)}"></i></div>
       <div class="agora" style="color:${s.ab ? '#c24f00' : s.onde ? 'var(--ok)' : 'var(--mut)'}">${esc(s.onde || 'Ainda sem coleta registrada no dia')}</div>
-      ${Object.entries(porF).map(([f, ts]) => `<div class="fz"><b>${esc(f)}</b>${Object.entries(ts).map(([tc, xs]) => `<div><span class="mut">${esc(tc)}</span> ${xs.sort((a, b) => a.n - b.n).map(x => `<span class="vp ${x.feita ? 'feita' : ''} ${x.ag ? 'agora' : ''} ${x.aud ? 'aud' : ''}" title="${x.feita ? 'Medida' : x.ag ? 'Em coleta agora' : 'Pendente'}">${x.n}</span>`).join('')}</div>`).join('')}</div>`).join('')}</div>`;
+      ${Object.entries(porF).map(([f, ts]) => `<div class="fz"><b>${esc(f)}</b>${Object.entries(ts).map(([tc, xs]) => `<div><span class="mut">${esc(tc)}</span> ${xs.sort((a, b) => a.n - b.n).map(x => `<span class="vp ${x.feita ? 'feita' : ''} ${x.ag ? 'agora' : ''} ${x.aud ? 'aud' : ''}" title="${x.feita ? 'Medida' + (x.por ? ' pela equipe ' + esc(x.por) : '') : x.ag ? 'Em coleta agora' : 'Pendente'}">${x.n}${x.por ? `<small style="font-size:10px;font-weight:700"> ↔${esc(x.por)}</small>` : ''}</span>`).join('')}</div>`).join('')}</div>`).join('')}</div>`;
   }).join('') : '<div class="card"><p style="margin:0">Nenhuma equipe com parcelas distribuídas neste dia.</p></div>';
   // mapa
   if (!vMapa) { vMapa = L.map('vMap').setView([-20.5, -53.3], 8); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(vMapa); }
@@ -1001,7 +1001,7 @@ function desenharVisao() {
   info.forEach(({ e, l, s }) => {
     l.forEach(x => { if (!x.it || x.it.la == null) return; pts.push([x.it.la, x.it.lo]);
       L.circleMarker([x.it.la, x.it.lo], { radius: 7, color: x.ag ? '#ff6b00' : corEq(e), weight: x.ag ? 4 : 2, dashArray: x.aud ? '3 3' : null, fillColor: x.feita ? corEq(e) : '#ffffff', fillOpacity: .95 })
-        .bindTooltip(`<b>${esc(e)}</b>${x.aud ? ' · auditoria' : ''}<br>${esc(x.it.f)}<br>${esc(x.c)} · P${x.n}<br>${x.feita ? 'Medida' : x.ag ? 'Em coleta agora' : 'Pendente'}`).addTo(vCamada); });
+        .bindTooltip(`<b>${esc(e)}</b>${x.aud ? ' · auditoria' : ''}<br>${esc(x.it.f)}<br>${esc(x.c)} · P${x.n}<br>${x.feita ? 'Medida' + (x.por ? ' pela equipe ' + esc(x.por) : '') : x.ag ? 'Em coleta agora' : 'Pendente'}`).addTo(vCamada); });
     const y = s.ab || TRAB.recebidas.filter(r => r.e === e && (r.df || '').slice(0, 10) === data).sort((p, q) => (q.df || '').localeCompare(p.df || ''))[0];
     const it = y && TRAB.itens.find(i => i.c === y.c && String(i.n) === String(y.n));
     if (it && it.la != null) L.marker([it.la, it.lo], { icon: L.divIcon({ className: '', iconSize: null, html: `<div style="background:${corEq(e)};color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:7px;border:2px solid #fff;white-space:nowrap;box-shadow:0 1px 5px #0007">${esc(e.split(' ')[0])}</div>`, iconAnchor: [0, 28] }), zIndexOffset: 1000 }).addTo(vCamada);

@@ -319,7 +319,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 29</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 30</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -510,12 +510,12 @@ function vProgFazenda(chaveRota) {
   l.forEach(it => { (tal[it.c] = tal[it.c] || []).push(it); });
   const hj = hoje();
   app.innerHTML = `<div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
-    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Contorno laranja = da sua equipe hoje. Branco = pendente · laranja = em coleta · verde = concluída neste celular · cinza = já medida (recebida no escritório).</p>
+    <p class="mut" style="margin-top:0">Toque no número da parcela para abrir. Contorno laranja = da sua equipe hoje · contorno azul = de outra equipe hoje. Branco = pendente · laranja = em coleta · verde = concluída neste celular · cinza = já medida (recebida no escritório).</p>
     ${Object.entries(tal).map(([c, its]) => {
       const t = talhaoCad(c) || {}, it0 = its[0], venc = it0.dx && it0.dx < hj;
       return `<div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1"><h2 style="margin:0">Talhão ${esc(t.talhao || c)} <span class="mut">· ${esc(it0.t)}</span></h2>
         <span class="mut">${esc(c)} · ${fmt(t.area, 2)} ha · ${esc(t.matgen || '')}</span>${it0.di || it0.dx ? `<br><span class="mut">Medir entre ${dBr(it0.di)} e ${dBr(it0.dx)}${it0.dm ? ` (ideal ${dBr(it0.dm)})` : ''}</span>` : ''}${venc ? '<div class="alert">Prazo vencido</div>' : ''}</div></div>
-        <div class="codes" style="margin-top:10px">${its.map(it => { const st = statusIt(it); return `<button class="chip pp ${st} ${ehMinha(it) ? 'minha' : ''}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`; }).join('')}</div></div>`;
+        <div class="codes" style="margin-top:10px">${its.map(it => { const st = statusIt(it); const dn = donoHoje(it); return `<button class="chip pp ${st} ${ehMinha(it) ? 'minha' : ''} ${dn ? 'outra' : ''}" ${dn ? `title="Equipe ${esc(dn)} hoje"` : ''} data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`; }).join('')}</div></div>`;
     }).join('')}`;
   const abrir = abrirItem;
   app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrir(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
@@ -523,14 +523,19 @@ function vProgFazenda(chaveRota) {
   const pts = [];
   l.forEach(it => {
     if (it.la == null) return; pts.push([it.la, it.lo]);
-    L.circleMarker([it.la, it.lo], { radius: 10, color: '#123d2a', weight: 2, fillColor: corStatus(statusIt(it)), fillOpacity: 1 }).addTo(mapa)
-      .bindTooltip(String(it.n), { permanent: true, direction: 'center', className: 'lbl' }).on('click', () => abrir(it));
+    const dn = donoHoje(it);
+    L.circleMarker([it.la, it.lo], { radius: 10, color: dn ? '#1a73e8' : '#123d2a', weight: dn ? 3 : 2, dashArray: dn ? '4 3' : null, fillColor: corStatus(statusIt(it)), fillOpacity: 1 }).addTo(mapa)
+      .bindTooltip(String(it.n), { permanent: true, direction: 'center', className: dn ? 'lbl lblo' : 'lbl' }).on('click', () => abrir(it));
   });
   if (pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
 }
 
-function abrirItem(it) {
-  const p = parcelaLocal(it), r = recebida(it);
+function abrirItem(it, jaConfirmou) {
+  const p = parcelaLocal(it), r = recebida(it), dono = !p && !r && !jaConfirmou ? donoHoje(it) : '';
+  if (dono) {
+    confirmar(`Esta parcela é da equipe ${dono} hoje (parcela ${it.n} do talhão ${it.c}). Gostaria de realizá-la mesmo assim? Ela vai contar para a sua equipe.`, 'Realizar mesmo assim').then(ok => { if (ok) abrirItem(it, true); });
+    return;
+  }
   if (!p && r) {
     confirmar(`A parcela ${it.n} do talhão ${it.c} já foi medida${r.e ? ' pela equipe ' + r.e : ''}${r.d ? ' em ' + dBr(r.d) : ''} e recebida no escritório. Abrir para medir de novo?`, 'Abrir mesmo assim').then(ok => { if (ok) abrirNovaItem(it); });
     return;
@@ -556,6 +561,21 @@ const minhasHoje = () => {
   MH = { chave: ch, l: col.concat(aud) }; return MH.l;
 };
 const ehMinha = it => minhasHoje().some(x => x === it);
+// equipe a quem a parcela foi distribuída hoje (coleta), quando não é a minha
+function donoHoje(it) {
+  const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !it || it.aud) return '';
+  const k = it.c + '|' + it.n + '|' + it.t;
+  if (((d.equipes || {})[S.params.equipe] || []).includes(k)) return '';
+  return Object.keys(d.equipes || {}).find(e => (d.equipes[e] || []).includes(k)) || '';
+}
+// parcelas de outras equipes hoje, nas fazendas em que a minha equipe também tem parcelas
+function outrasHoje() {
+  const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !S.params.equipe) return [];
+  const fz = new Set(minhasHoje().map(i => i.p)), meus = new Set(minhasHoje()), l = [];
+  Object.entries(d.equipes || {}).forEach(([e, ks]) => { if (e === S.params.equipe) return;
+    (ks || []).forEach(k => { const [c, n, t] = k.split('|'), it = PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t); if (it && fz.has(it.p) && !meus.has(it)) l.push(Object.assign({}, it, { dono: e, base: it })); }); });
+  return l;
+}
 function vHoje() {
   const l = minhasHoje().slice().sort((a, b) => String(a.f).localeCompare(b.f) || a.c.localeCompare(b.c) || a.n - b.n);
   topo('Minhas parcelas de hoje', `Equipe ${S.params.equipe} · ${hoje().split('-').reverse().join('/')}`, true);
@@ -566,10 +586,16 @@ function vHoje() {
     <div id="map" class="map" style="height:34vh;min-height:220px;margin-bottom:12px"></div>
     ${Object.entries(porT).map(([k, its]) => { const t = talhaoCad(its[0].c) || {}; return `<div class="card"><h2 style="margin:0">${esc(its[0].f)}</h2>${its[0].aud ? '<span class="pill" style="background:#8e24aa;color:#fff;margin:4px 0;display:inline-block">AUDITORIA</span><br>' : ''}<span class="mut">Talhão ${esc(t.talhao || its[0].c)} · ${esc(its[0].c)} · ${esc(its[0].aud ? 'auditoria de ' + its[0].orig : its[0].t)}</span>
       <div class="codes" style="margin-top:10px">${its.map(it => `<button class="chip pp ${statusIt(it)}" data-c="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`).join('')}</div></div>`; }).join('')}
+    ${(() => { const o = outrasHoje(); if (!o.length) return ''; const porE = {}; o.forEach(it => { const k = it.dono + '|' + it.c; (porE[k] = porE[k] || []).push(it); });
+      return `<h2 style="margin:16px 4px 4px;font-size:17px">Parcelas de outras equipes nas mesmas fazendas</h2><p class="mut" style="margin:0 4px 8px">Em azul. Se estiver mais perto, sua equipe pode fazer: o app pede confirmação.</p>` +
+        Object.entries(porE).map(([k, its]) => { const t = talhaoCad(its[0].c) || {}; return `<div class="card outra"><span class="pill eqo">${esc(its[0].dono)}</span> <b>${esc(its[0].f)}</b><br><span class="mut">Talhão ${esc(t.talhao || its[0].c)} · ${esc(its[0].c)} · ${esc(its[0].t)}</span>
+          <div class="codes" style="margin-top:10px">${its.map(it => `<button class="chip pp outra ${statusIt(it.base)}" data-oc="${esc(it.c)}" data-n="${esc(it.n)}" data-t="${esc(it.t)}">${esc(it.n)}</button>`).join('')}</div></div>`; }).join(''); })()}
     <p class="mut">Você também pode medir qualquer outra parcela da programação completa.</p>`;
-  app.onclick = e => { const b = e.target.closest('[data-n]'); if (b) abrirItem(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
+  const outras = outrasHoje();
+  app.onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; if (b.dataset.oc) { const o = outras.find(it => it.c === b.dataset.oc && String(it.n) === b.dataset.n && it.t === b.dataset.t); if (o) abrirItem(o.base); return; } abrirItem(l.find(it => it.c === b.dataset.c && String(it.n) === b.dataset.n && it.t === b.dataset.t)); };
   mapa = criarMapa($('#map'));
   const pts = [];
+  outras.forEach(o => { if (o.la == null) return; pts.push([o.la, o.lo]); L.circleMarker([o.la, o.lo], { radius: 8, color: '#1a73e8', weight: 3, dashArray: '4 3', fillColor: !statusIt(o.base) ? '#d6e6fb' : corStatus(statusIt(o.base)), fillOpacity: 1 }).addTo(mapa).bindTooltip(String(o.n), { permanent: true, direction: 'center', className: 'lbl lblo' }).on('click', () => abrirItem(o.base)); });
   l.forEach(it => { if (it.la == null) return; pts.push([it.la, it.lo]); L.circleMarker([it.la, it.lo], { radius: 10, color: '#123d2a', weight: 2, fillColor: corStatus(statusIt(it)), fillOpacity: 1 }).addTo(mapa).bindTooltip(String(it.n), { permanent: true, direction: 'center', className: 'lbl' }).on('click', () => abrirItem(it)); });
   if (pts.length) mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
 }
