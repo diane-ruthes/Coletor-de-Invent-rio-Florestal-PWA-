@@ -495,7 +495,10 @@ function filtrosProd() {
   const keep = (sel, html) => { const v = sel.value; sel.innerHTML = html; if ([...sel.options].some(o => o.value === v)) sel.value = v; };
   keep($('#pMes'), '<option value="">Todos</option>' + [...new Set(its.map(i => i.m))].sort().map(m => `<option value="${esc(m)}">${esc(nomeMes(m))}</option>`).join(''));
   keep($('#pTp'), '<option value="">Todos</option>' + [...new Set(its.map(i => i.t).concat(rs.map(r => r.t)))].sort().map(t => `<option>${esc(t)}</option>`).join(''));
-  const fzs = new Map(); its.forEach(i => fzs.set(i.p, i.f)); rs.forEach(r => { if (!fzs.has(r.p)) fzs.set(r.p, r.f || r.p); });
+  // fazendas só do tipo (e mês) escolhidos
+  const tp = $('#pTp').value, ms = $('#pMes').value;
+  const fzs = new Map(); its.filter(i => (!tp || i.t === tp) && (!ms || i.m === ms)).forEach(i => fzs.set(i.p, i.f));
+  rs.filter(r => (!tp || r.t === tp) && (!ms || mesDe(r) === ms)).forEach(r => { if (!fzs.has(r.p)) fzs.set(r.p, r.f || r.p); });
   keep($('#pFz'), '<option value="">Todas</option>' + [...fzs.entries()].sort((a, b) => String(a[1]).localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join(''));
   keep($('#pEq'), '<option value="">Todas</option>' + [...new Set(rs.map(r => r.e || '—'))].sort().map(e => `<option>${esc(e)}</option>`).join(''));
   const dias = rs.map(diaDe).filter(Boolean).sort();
