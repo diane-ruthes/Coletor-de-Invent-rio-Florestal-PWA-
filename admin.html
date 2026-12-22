@@ -606,7 +606,7 @@ function produtividade() {
   const svg = $('#pSvg');
   const draw = () => {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W || !dias.length) { svg.innerHTML = ''; return; }
-    const ml = 34, mb = 26, mt = 10, mr = 8, iw = W - ml - mr, ih = H - mt - mb;
+    const ml = 34, mb = 26, mt = 22, mr = 8, iw = W - ml - mr, ih = H - mt - mb;
     const mx = Math.max(1, ...mat.map(o => Object.values(o).reduce((s, x) => s + x, 0)));
     const passo = mx <= 5 ? 1 : mx <= 12 ? 2 : mx <= 30 ? 5 : 10, top = Math.ceil(mx / passo) * passo;
     const bw = iw / dias.length, y = v => mt + ih - v / top * ih;
@@ -615,7 +615,10 @@ function produtividade() {
     const cada = Math.max(1, Math.ceil(dias.length / Math.max(1, Math.floor(iw / 44))));
     dias.forEach((d, i) => {
       let acc = 0; const x = ml + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
-      eqDia.forEach(e => { const v = mat[i][e] || 0; if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${cor(e)}"><title>${esc(dBr(d))} · ${esc(e)}: ${v} parcela(s)</title></rect>`; acc += v; });
+      eqDia.forEach(e => { const v = mat[i][e] || 0; if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${cor(e)}"><title>${esc(dBr(d))} · ${esc(e)}: ${v} parcela(s)</title></rect>`;
+        const hh = y(acc) - y(acc + v); if (hh >= 13 && w >= 14) g += `<text x="${x + w / 2}" y="${y(acc + v / 2) + 4}" text-anchor="middle" font-size="${Math.min(12, hh - 2)}" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="2.5" paint-order="stroke" pointer-events="none">${v}</text>`;
+        acc += v; });
+      if (acc && w >= 10) g += `<text x="${x + w / 2}" y="${y(acc) - 5}" text-anchor="middle" font-size="12" font-weight="800" fill="#1d2b23">${acc}</text>`;
       if (i % cada === 0) g += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#55635a">${d.slice(8, 10)}/${d.slice(5, 7)}</text>`;
     });
     svg.innerHTML = g;
