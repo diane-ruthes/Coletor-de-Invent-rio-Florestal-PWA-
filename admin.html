@@ -502,7 +502,8 @@ function filtrosProd() {
   keep($('#pFz'), '<option value="">Todas</option>' + [...fzs.entries()].sort((a, b) => String(a[1]).localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join(''));
   keep($('#pEq'), '<option value="">Todas</option>' + [...new Set(rs.map(r => r.e || '—'))].sort().map(e => `<option>${esc(e)}</option>`).join(''));
   const dias = rs.map(diaDe).filter(Boolean).sort();
-  if (dias.length && !$('#pDe').value) { $('#pDe').value = dias[0]; $('#pAte').value = dias[dias.length - 1]; }
+  if (dias.length && !$('#pDe').value) $('#pDe').value = dias[0];
+  if (!$('#pAte').value) $('#pAte').value = new Date().toLocaleDateString('sv');   // "até" começa sempre em hoje
 }
 const fMes = () => $('#pMes').value, fTp = () => $('#pTp').value, fFz = () => $('#pFz').value;
 // recebidas para os números de equipe (todos os filtros)
