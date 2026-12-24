@@ -56,3 +56,15 @@ Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por p
 - **Painel → Cubagem:** suba o Excel de recomendação (abas `Recomendacao_Cubagem` e `Coordenadas`). Talhões que já existem são substituídos. Escolha as equipes de cada talhão, acompanhe as classes cubadas × meta e baixe o Excel no modelo `dados` (`AAAAMMDD_CUB_FAZENDA.xlsx`, um por fazenda).
 - **Celular → Cubagem:** talhões da equipe primeiro; grade de classes em **CAP** × HT; nova árvore com CAP, HT, clone, GPS gravado em UTM 22S; seções 0,1 · 0,3 · 0,7 · 1,3 · 2 m e de 1 em 1 m até abaixo da HT (seção 0 opcional); d1 e d2 em cm, casca em mm; perfil do fuste e avisos na hora; aviso e confirmação para árvore fora da classe ou classe já completa.
 - Banco: programação em `config/cubagem`; árvores na coleção `cubagem` (exige as regras atualizadas de `firestore.rules`).
+
+
+## Jornada da equipe
+- **Celular:** cartão "Iniciar jornada" na tela inicial; Deslocamento, Em parcela e Parada (com motivo); muda sozinho para Em parcela ao abrir uma parcela e volta para Deslocamento ao finalizar. Grava em `jornada`.
+- **Painel → Indicadores e Desempenho → Jornadas e perdas:** tempo em parcela pelo horário real de início e fim de cada parcela; deslocamento e paradas pela jornada; Pareto das perdas, horas por equipe, linha do tempo do dia, motivos editáveis (`config/jornada`) e Excel.
+
+## Painel por módulos
+- **Gestão da Programação de Inventário:** Distribuição do dia, Equipes no dia, Retornos das equipes, Carregar programação (com o e-mail das equipes e o botão Publicar).
+- **Indicadores e Desempenho:** Entrega de Inventários (IFC e IPC: % de entrega, vencidas, auditoria por bloco de IPC, DAP × HT com filtro de códigos, Excel das parcelas, distribuição de cubagem com as regras do cubagem_engine.py), Produtividade, Jornadas e perdas.
+- **Cubagem.**
+
+O sistema de testes fica em https://diane-ruthes.github.io/Gestao-Inventario-Florestal/ (coleções `g_*`).

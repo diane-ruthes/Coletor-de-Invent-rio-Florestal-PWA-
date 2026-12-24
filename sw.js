@@ -1,7 +1,7 @@
 // Service worker: app funciona 100% offline e guarda os blocos de mapa já vistos.
-const VERSAO = 'inv-v30';
+const VERSAO = 'inv-v31';
 const SHELL = [
-  './', './index.html', './app.js', './cub-comum.js', './manifest.webmanifest',
+  './', './index.html', './app.js', './cub-comum.js', './jornada-comum.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
   './vendor/leaflet.js', './vendor/leaflet.css', './vendor/xlsx.full.min.js',
   './vendor/images/layers.png', './vendor/images/layers-2x.png',
@@ -17,7 +17,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO && k !== VERSAO + '-dados' && k !== TILES).map(k => caches.delete(k))))
+    caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('inv-') && k !== VERSAO && k !== VERSAO + '-dados' && k !== TILES).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

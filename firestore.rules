@@ -31,5 +31,40 @@ service cloud.firestore {
       allow update: if admin() || (logado() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid);
       allow delete: if admin();
     }
+
+    match /jornada/{doc} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.uid == request.auth.uid;
+      allow update: if logado() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if admin();
+    }
+
+    // ===== Sistema de gestão (cópia em teste): coleções com prefixo g_ =====
+    match /g_config/{doc} { allow read: if logado(); allow write: if admin(); }
+    match /g_programacao/{doc} { allow read: if logado(); allow write: if admin(); }
+    match /g_status/{doc} {
+      allow read: if logado();
+      allow create: if admin() || (logado() && request.resource.data.uid == request.auth.uid);
+      allow update: if admin() || (logado() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid);
+      allow delete: if admin();
+    }
+    match /g_coletas/{doc} {
+      allow read: if admin() || (logado() && resource.data.uid == request.auth.uid);
+      allow create: if logado() && request.resource.data.uid == request.auth.uid;
+      allow update: if logado() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if admin();
+    }
+    match /g_jornada/{doc} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.uid == request.auth.uid;
+      allow update: if logado() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if admin();
+    }
+    match /g_cubagem/{doc} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.uid == request.auth.uid;
+      allow update: if admin() || (logado() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid);
+      allow delete: if admin();
+    }
   }
 }

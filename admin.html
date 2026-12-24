@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Administração da programação</title>
+<title>Gestão de Inventário Florestal · Administração</title>
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
+.jp{display:grid;grid-template-columns:170px 1fr 70px 120px;gap:8px;align-items:center;margin:6px 0}.jp div{height:14px;background:#eef2ec;border-radius:7px;overflow:hidden}.jp i{display:block;height:100%;background:#ff6b00}.jp small{color:var(--mut)}
+.jbar2{display:flex;width:220px;height:14px;border-radius:7px;overflow:hidden;background:#eef2ec}.jbar2 i{display:block;height:100%}
+.jg{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;align-items:center}.jgh{position:relative;height:16px;font-size:11px;color:var(--mut)}.jgh span{position:absolute;transform:translateX(-50%)}.jgl{position:relative;height:22px;background:#eef2ec;border-radius:6px}.jgl i{position:absolute;top:0;bottom:0}
 table.cg{width:auto;border-collapse:collapse;margin:6px 0}table.cg th,table.cg td{border:1px solid var(--line);padding:4px 8px;text-align:center}table.cg td{font-weight:800}table.cg td.ok{background:var(--ok);color:#fff}table.cg td.meio{background:#ffe0c7;color:#8a3a00}table.cg td.falta{background:#fff1e6;color:#c24f00}table.cg tbody th{text-align:left}table.cg th small{display:block;font-weight:500;color:var(--mut)}
 .eqch{display:inline-flex;align-items:center;gap:4px;background:var(--lg);border-radius:999px;padding:2px 4px 2px 10px;margin:2px;font-size:13px;font-weight:700}.eqch button{border:0;background:none;cursor:pointer;font-weight:800;color:var(--warn)}
 /* VOICE: painel de escritório, sóbrio e direto.
@@ -29,6 +32,10 @@ header small{opacity:.85}
 .side button{display:flex;gap:12px;align-items:center;text-align:left;border:0;background:none;padding:12px;border-radius:10px;cursor:pointer;color:var(--ink)}
 .side button svg{width:24px;height:24px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--g2)}
 .side button b{display:block;font-size:15px}.side button small{display:block;font-size:12px;color:var(--mut)}
+.modt{font-size:12px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:10px 12px 2px}.side button.voltar{padding:8px 12px}.side button.voltar svg{width:20px;height:20px}
+body.ini .side{display:none}body.ini .lay{grid-template-columns:minmax(0,1fr)}
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.mod{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);display:flex;flex-direction:column;gap:10px;border-top:6px solid var(--c)}.mod:hover{box-shadow:0 6px 20px rgba(0,0,0,.08)}
+.mod h3{margin:0;font-size:19px}.mod p{margin:0;color:var(--mut);font-size:14px}.mod ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:6px}.mod li{display:flex;gap:8px;align-items:center;font-weight:650;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--bg)}.mod li:hover{background:var(--lg)}.mod li svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--g2)}
 .side button:hover{background:var(--bg)}.side button.on{background:var(--lg);box-shadow:inset 3px 0 0 var(--acc)}
 .cont{padding:18px 24px;min-width:0}
 .duas{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;align-items:start}
@@ -113,20 +120,23 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 </style>
 </head>
 <body>
-<header><h1>Programação de parcelas <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span><button class="btn pri" id="pubTop" hidden>Publicar alterações</button><span id="fbUser" class="mut" style="color:#d6e8db" hidden></span><button class="btn sm" id="fbBtn" hidden style="background:transparent;color:#fff;border-color:#fff">Entrar</button></header>
+<header><h1 id="hIni" style="cursor:pointer" title="Início">Gestão de Inventário Florestal <small>· administração</small></h1><span id="pubInfo" class="mut" style="color:#d6e8db"></span><button class="btn pri" id="pubTop" hidden>Publicar alterações</button><span id="fbUser" class="mut" style="color:#d6e8db" hidden></span><button class="btn sm" id="fbBtn" hidden style="background:transparent;color:#fff;border-color:#fff">Entrar</button></header>
 <dialog id="dlgLogin" style="border:0;border-radius:14px;padding:20px;max-width:380px;width:calc(100% - 24px)"><h2 style="margin-top:0;font-size:18px">Entrar no banco de dados</h2><form id="fLogin"><label class="f">E-mail<input id="lEmail" type="email" autocomplete="username" required></label><label class="f">Senha<input id="lSenha" type="password" autocomplete="current-password" required></label><div id="lMsg"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="lCanc">Cancelar</button><button class="btn g" type="submit">Entrar</button></div></form></dialog>
 <div class="lay">
 <nav class="side" id="side">
-  <button data-pg="prog" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Programação</b><small>Subir cronograma e ver parcelas</small></span></button>
-  <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
-  <button data-pg="eqd"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span><b>Equipes no dia</b><small>Onde cada equipe está</small></span></button>
+  <button data-pg="ini" class="voltar"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span><b>Início</b><small>Todos os módulos</small></span></button>
+  <div class="modt" id="modT"></div>
   <button data-pg="dist"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/><path d="M19 4l2 2-4 4"/></svg><span><b>Distribuição do dia</b><small>Parcelas de cada equipe</small></span></button>
-  <button data-pg="cub"><svg viewBox="0 0 24 24"><path d="M9 21l1-18h4l1 18z"/><path d="M9.6 9h4.8M9.3 15h5.4"/><path d="M4 21h16"/></svg><span><b>Cubagem</b><small>Recomendação, equipes e andamento</small></span></button>
+  <button data-pg="eqd"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span><b>Equipes no dia</b><small>Onde cada equipe está</small></span></button>
+  <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
+  <button data-pg="inv"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Entrega de Inventários</b><small>IFC e IPC: entregas, DAP × HT, cubagem</small></span></button>
   <button data-pg="prod"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Produtividade</b><small>Realizado, pendente e equipes</small></span></button>
-  <button data-pg="pub"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></svg><span><b>Publicar</b><small>Enviar para os celulares e ajustes</small></span></button>
+  <button data-pg="jor"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span><b>Jornadas e perdas</b><small>Tempo produtivo, deslocamento e paradas</small></span></button>
+  <button data-pg="cub"><svg viewBox="0 0 24 24"><path d="M9 21l1-18h4l1 18z"/><path d="M9.6 9h4.8M9.3 15h5.4"/><path d="M4 21h16"/></svg><span><b>Cubagem</b><small>Recomendação, equipes e andamento</small></span></button>
+  <button data-pg="prog"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Carregar programação</b><small>Subir cronograma e ver parcelas</small></span></button>
 </nav>
 <div class="cont">
-<section class="pg" id="pg-prog">
+<section class="pg" id="pg-prog" hidden>
   <div class="duas">
     <div>
   <div class="card"><h2><span class="n">1</span>Subir cronograma (.xlsx)</h2>
@@ -148,6 +158,13 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
       <div id="map"></div>
       <div id="lista"><p class="mut">Carregando a programação publicada…</p></div>
     </div>
+  </div>
+  <div class="card" style="max-width:560px"><h2>Publicar para as equipes</h2>
+    <p class="mut" style="margin-top:0">Grava a programação no banco de dados. Os celulares recebem na próxima vez que abrirem o app com internet. O botão laranja "Publicar alterações" no topo faz o mesmo.</p>
+    <label class="f">E-mail que recebe os dados das equipes<input id="emailEq" type="email" placeholder="nome@empresa.com.br"></label>
+    <button class="btn pri w" id="pub" disabled>Publicar programação</button>
+    <div id="pubMsg"></div><div id="passos" hidden></div>
+    <div hidden><input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"><input id="token" type="password"><input type="checkbox" id="lembrar"><button id="baixar"></button></div>
   </div>
 </section>
 <section class="pg" id="pg-ret" hidden>
@@ -178,6 +195,10 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <div id="vMap"></div>
   <div class="vcards" id="vCards"></div>
 </section>
+<section class="pg" id="pg-ini" hidden>
+  <h2 style="margin:4px 0 14px;font-size:22px">Escolha o módulo</h2>
+  <div class="mods" id="mods"></div>
+</section>
 <section class="pg" id="pg-dist" hidden>
   <div class="card dbar">
     <div class="dnav"><button class="btn sm" id="dAnt" aria-label="Dia anterior">◀</button><input type="date" id="dData"><button class="btn sm" id="dProx" aria-label="Próximo dia">▶</button><button class="btn sm" id="dHoje">Hoje</button><button class="btn sm" id="dAmanha">Amanhã</button></div>
@@ -199,6 +220,24 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
       <div id="dLista"></div>
     </div>
   </div>
+</section>
+<section class="pg" id="pg-inv" hidden>
+  <div class="card"><div style="display:grid;grid-template-columns:auto repeat(2,minmax(150px,240px)) minmax(200px,300px);gap:12px;align-items:end">
+    <div><span class="mut" style="font-size:13px;font-weight:700">Inventário</span><div id="iTipos" style="display:flex;gap:6px;margin-top:4px"><button class="btn pri" data-t="IFC">IFC</button><button class="btn" data-t="IPC">IPC</button></div></div>
+    <label class="f" style="margin:0">Mês da programação<select id="iMes"></select></label><label class="f" style="margin:0">Fazenda / bloco<select id="iFz"></select></label>
+    <select id="iFonte" hidden><option value="real">real</option></select></div></div>
+  <div id="iAviso"></div>
+  <div class="kpis" id="iKpis"></div>
+  <div class="card"><h2>Entrega por fazenda</h2><p class="mut" style="margin-top:0">Clique numa fazenda para filtrar. As com menor % de entrega aparecem primeiro.</p><div class="tbl"><table id="iFaz"></table></div></div>
+  <div class="card"><h2>Entregas acumuladas</h2><svg id="iSvg" style="width:100%;height:220px"></svg></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Relação DAP × altura</h2><label class="f" style="margin:0;width:200px">Cores por<select id="iCor"><option value="mg">Material genético</option><option value="faz">Fazenda</option></select></label></div>
+    <div id="iArvInfo" style="margin:8px 0"></div><label class="mut" style="display:inline-flex;gap:6px;align-items:center;margin:0 0 6px"><input type="checkbox" id="iSoProg"> Só parcelas da programação (sem as fora da programação)</label><div id="iCods" class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0 8px"></div><canvas id="iDisp" style="width:100%;height:360px;display:block"></canvas><div class="leg" id="iDispLeg"></div><p class="mut" id="iDispInfo"></p><div id="iFora"></div></div>
+  <div class="card"><h2>Parcelas recebidas</h2><button class="btn pri" id="iXls">Baixar Excel das parcelas recebidas</button> <span class="mut" id="iXlsInfo"></span><p class="mut">Modelo de 33 colunas (Planilha1), com o filtro de inventário, mês e fazenda acima.</p></div>
+  <div class="card" id="iCub" hidden><h2>Distribuição de cubagem (IPC)</h2>
+    <p class="mut" style="margin-top:0">Mesmas regras do script: 6 árvores por classe de DAP, no máximo 4 por classe DAP × altura, talhão com pelo menos 10 árvores (D/N) na classe, até 3 talhões por classe.</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(150px,220px)) auto;gap:12px;align-items:end"><label class="f" style="margin:0">Amplitude DAP (cm)<select id="iAmpD"><option value="">Sturges automático</option><option>2</option><option>3</option><option>4</option></select></label>
+    <label class="f" style="margin:0">Amplitude altura (m)<select id="iAmpH"><option value="">Sturges automático</option><option>2</option><option>3</option><option>4</option></select></label><button class="btn g" id="iGerar" style="justify-self:start">Gerar distribuição</button></div>
+    <div id="iRecom" style="margin-top:12px"></div></div>
 </section>
 <section class="pg" id="pg-cub" hidden>
   <div id="cAviso"></div>
@@ -225,6 +264,18 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     </div>
   </div>
 </section>
+<section class="pg" id="pg-jor" hidden>
+  <div id="jAviso"></div>
+  <div class="card"><div style="display:grid;grid-template-columns:repeat(3,minmax(140px,220px)) auto;gap:12px;align-items:end"><label class="f" style="margin:0">De<input type="date" id="jDe"></label><label class="f" style="margin:0">Até<input type="date" id="jAte"></label><label class="f" style="margin:0">Equipe<select id="jEq"></select></label><button class="btn" id="jXls" style="justify-self:start">Excel das jornadas</button></div></div>
+  <div class="kpis" id="jKpis"></div>
+  <div class="duas">
+    <div class="card"><h2>Perdas por motivo de parada</h2><div id="jPareto"></div></div>
+    <div class="card"><h2>Motivos de parada (app)</h2><p class="mut" style="margin-top:0">Um por linha. Aparecem como botões no celular.</p><textarea id="jMot" rows="9" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px"></textarea><button class="btn g" id="jMotSalvar" hidden>Salvar motivos</button><div id="jMotMsg"></div></div>
+  </div>
+  <div class="card"><h2>Horas produtivas e improdutivas por equipe</h2><p class="mut" style="margin-top:0">Produtivo = em parcela. Improdutivo = deslocamento e cada motivo de parada. Equipes em ordem de % produtivo.</p><div class="leg" id="jHLeg"></div><svg id="jHoras" style="width:100%;height:340px"></svg></div>
+  <div class="card"><h2>Por equipe</h2><p class="mut" style="margin:0">O tempo em parcela vem do horário real de início e fim de coleta de cada parcela. Deslocamento e paradas vêm da jornada registrada pela equipe.</p><div class="leg" id="jLeg"></div><div class="tbl" id="jEquipes"></div></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:end;gap:12px"><h2 style="margin:0">Linha do tempo do dia</h2><label class="f" style="margin:0;width:200px">Dia<input type="date" id="jDia"></label></div><div id="jGantt" style="margin-top:12px"></div></div>
+</section>
 <section class="pg" id="pg-prod" hidden>
     <div class="card filtros"><label class="f">Mês da programação<select id="pMes"></select></label><label class="f">Tipo<select id="pTp"></select></label><label class="f">Fazenda<select id="pFz"></select></label>
       <label class="f">Equipe<select id="pEq"></select></label><label class="f">Coleta de<input type="date" id="pDe"></label><label class="f">até<input type="date" id="pAte"></label>
@@ -247,24 +298,6 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0">Por fazenda</h2><div class="tbl" style="padding:0 16px 14px"><table id="pFaz"></table></div></div>
     <p class="mut">Realizado e pendente comparam as parcelas programadas (filtros de mês, tipo e fazenda) com as recebidas em "Retornos das equipes". Os números de equipe usam também o período de coleta. Tempo por parcela = do início (criação da parcela no app) até a finalização; parcelas não finalizadas ficam fora dessa média. Dia trabalhado = dia em que a equipe tem pelo menos uma parcela recebida.</p>
 </section>
-<section class="pg" id="pg-pub" hidden>
-  <div style="max-width:560px">
-  <div class="card"><h2>Publicar para as equipes</h2>
-    <p class="mut" style="margin-top:0">Grava a programação (e os retornos importados) no site. Os celulares recebem na próxima vez que abrirem o app com internet.</p>
-    <label class="f">E-mail que recebe os dados das equipes<input id="emailEq" type="email" placeholder="nome@empresa.com.br"></label>
-    <button class="btn pri w" id="pub" disabled>Publicar programação</button>
-    <div id="pubMsg"></div>
-    <div id="passos" hidden></div>
-    <details style="margin-top:14px"><summary class="mut" style="cursor:pointer">Opções avançadas</summary>
-      <label class="f" style="margin-top:10px">Repositório<input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"></label>
-      <label class="f">Token do GitHub (opcional: publica com um clique, sem abrir o GitHub)<input id="token" type="password" placeholder="github_pat_…" autocomplete="off"></label>
-      <label class="mut" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px"><input type="checkbox" id="lembrar" checked> Lembrar o token neste computador</label>
-      <button class="btn w" id="baixar">Baixar programacao.json</button>
-      <p class="mut">Para criar um token: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token; Repository access: só este repositório; Permissions → Contents: Read and write.</p>
-    </details>
-  </div>
-  </div>
-</section>
 </div>
 </div>
 <script src="vendor/leaflet.js"></script>
@@ -274,6 +307,8 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <script src="vendor/firebase/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="cub-comum.js"></script>
+<script src="jornada-comum.js"></script>
+<script src="cubagem-recom.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -467,20 +502,35 @@ const minutos = (a, b) => { if (!a || !b) return null; const t = s => Date.UTC(+
 const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
 const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
-let abaAtual = 'prog';
-const PAGINAS = { prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', cub: 'cubagem', ret: 'retornos', prod: 'produtividade', pub: 'publicar' };
+let abaAtual = 'ini';
+const PAGINAS = { ini: 'inicio', prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', inv: 'inventarios', cub: 'cubagem', jor: 'jornadas', ret: 'retornos', prod: 'produtividade' };
+// módulos do painel: a tela inicial mostra os módulos; dentro de um, o menu lateral mostra só os itens dele
+const MODULOS = [
+  { id: 'campo', nome: 'Gestão da Programação de Inventário', desc: 'Carregar a programação, distribuir as parcelas e acompanhar as equipes em campo.', cor: '#1f6b45', pgs: ['dist', 'eqd', 'ret', 'prog'] },
+  { id: 'ind', nome: 'Indicadores e Desempenho', desc: 'Entregas do IFC e do IPC, produtividade das equipes, tempos e perdas.', cor: '#ff6b00', pgs: ['inv', 'prod', 'jor'] },
+  { id: 'cub', nome: 'Cubagem', desc: 'Recomendação de árvores, equipes por talhão e andamento da cubagem.', cor: '#1a73e8', pgs: ['cub'] }
+];
+const modDe = pg => MODULOS.find(m => m.pgs.includes(pg));
+(function desenharModulos() {
+  const btn = pg => document.querySelector(`#side [data-pg="${pg}"]`);
+  $('#mods').innerHTML = MODULOS.map(m => `<div class="mod" style="--c:${m.cor}" data-mod="${m.id}"><h3>${m.nome}</h3><p>${m.desc}</p><ul>${m.pgs.map(pg => { const b = btn(pg); return b ? `<li data-ir="${pg}">${b.querySelector('svg').outerHTML}${b.querySelector('b').textContent}</li>` : ''; }).join('')}</ul></div>`).join('');
+  $('#mods').onclick = e => { const li = e.target.closest('[data-ir]'); if (li) return mostrar(li.dataset.ir); const m = e.target.closest('[data-mod]'); if (m) mostrar(MODULOS.find(x => x.id === m.dataset.mod).pgs[0]); };
+})();
+$('#hIni').onclick = () => mostrar('ini');
 function mostrar(pg) {
-  if (!PAGINAS[pg]) pg = 'prog';
+  if (!PAGINAS[pg]) pg = 'ini';
   abaAtual = pg;
-  document.querySelectorAll('#side button').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
+  const mod = modDe(pg); document.body.classList.toggle('ini', pg === 'ini');
+  $('#modT').textContent = mod ? mod.nome : '';
+  document.querySelectorAll('#side button[data-pg]').forEach(b => { b.classList.toggle('on', b.dataset.pg === pg); if (b.dataset.pg !== 'ini') b.hidden = !mod || !mod.pgs.includes(b.dataset.pg); });
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
   if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
-  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub();
+  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub(); else if (pg === 'inv') abrirInv(); else if (pg === 'jor') abrirJor();
   window.scrollTo(0, 0);
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
 window.addEventListener('hashchange', () => mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1))));
-$('#pubTop').onclick = () => { mostrar('pub'); $('#pub').click(); };
+$('#pubTop').onclick = () => { mostrar('prog'); $('#pub').click(); };
 function desenharRet() {
   const rs = TRAB.recebidas.slice().sort((x, y) => (y.r || '').localeCompare(x.r || '') || (y.df || '').localeCompare(x.df || ''));
   $('#retN').textContent = rs.length ? `(${rs.length})` : '';
@@ -702,6 +752,7 @@ const b64 = s => btoa(unescape(encodeURIComponent(s)));
 function msg(t, ok) { $('#pubMsg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${t}</div>`; }
 $('#pub').onclick = async () => {
   if (FBA && FBA.adm) return publicarNuvem();
+  return msg('Entre com seu e-mail (botão "Entrar" no topo) para publicar a programação.');
   const repo = $('#repo').value.trim(), tok = $('#token').value.replace(/\s+/g, '');
   if (!tok) return publicarSemToken();
   try { if ($('#lembrar').checked) { localStorage.setItem('adm_tok', tok); localStorage.setItem('adm_repo', repo); } else localStorage.removeItem('adm_tok'); } catch (e) {}
@@ -1037,7 +1088,7 @@ function iniciarFirebaseAdm() {
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
     const leitura = u && u.isAnonymous;
     $('#fbUser').hidden = !(FBA.user || leitura); if (leitura) $('#fbUser').textContent = 'Somente visualização';
-    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); }
+    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
     // sem login: entra só para ver (as regras do banco não deixam gravar)
     if (!u) FBA.auth.signInAnonymously().catch(() => {});
@@ -1160,7 +1211,7 @@ $('#nvXls').onclick = async () => {
 fetch('programacao.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (d && d.itens) { PUB = d; TRAB = { itens: d.itens.slice(), recebidas: (d.recebidas || []).slice(), lotes: (d.lotes || []).slice() }; $('#emailEq').value = d.email || ''; }
   infoPub(); desenhar();
-  mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1)) || 'prog');
+  mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1)) || 'ini');
   iniciarFirebaseAdm();
 });
 // ==================== CUBAGEM ====================
@@ -1275,6 +1326,294 @@ $('#cExp').onclick = () => {
   });
   $('#cExpMsg').innerHTML = tot ? `<div class="msg ok">${tot} árvore(s) em ${fzs.length} arquivo(s).</div>` : '<div class="msg err">Nenhuma árvore com esses filtros.</div>';
 };
+// ==================== JORNADAS E PERDAS ====================
+let JORS = new Map(), jorOuvir = null, JMOT = null;
+const hojeISO = () => new Date().toLocaleDateString('sv');
+function abrirJor() {
+  if (!$('#jAte').value) $('#jAte').value = hojeISO();
+  if (!$('#jDe').value) { const d = new Date(); d.setDate(d.getDate() - 6); $('#jDe').value = d.toLocaleDateString('sv'); }
+  if (!$('#jDia').value) $('#jDia').value = hojeISO();
+  if (!FBA || !FBA.auth.currentUser) { $('#jAviso').innerHTML = '<div class="msg err">Conectando ao banco de dados…</div>'; return; }
+  $('#jAviso').innerHTML = '';
+  if (!jorOuvir) jorOuvir = FBA.db.collection('jornada').onSnapshot(s => { JORS = new Map(); s.forEach(d => JORS.set(d.id, d.data())); desenharJor(); },
+    e => { $('#jAviso').innerHTML = `<div class="msg err">Não foi possível ler as jornadas: ${esc(e.message)}. Confira se as regras do Firebase têm a coleção g_jornada.</div>`; });
+  if (!JMOT) FBA.db.collection('config').doc('jornada').get().then(d => { JMOT = d.exists && d.data().motivos && d.data().motivos.length ? d.data().motivos : JOR.MOTIVOS.slice(); $('#jMot').value = JMOT.join('\n'); }).catch(() => { JMOT = JOR.MOTIVOS.slice(); $('#jMot').value = JMOT.join('\n'); });
+  $('#jMotSalvar').hidden = !(FBA && FBA.adm);
+  desenharJor();
+}
+// junta as jornadas por equipe e dia (uma equipe pode ter registrado em mais de um celular)
+// horários reais de início e fim de coleta das parcelas da equipe no dia
+const parcDia = (e, d) => (TRAB.recebidas || []).filter(r => (r.e || '—') === e && diaDe(r) === d && r.di && r.df).map(r => ({ di: r.di, df: r.df, ref: `${r.c} p${r.n}` }));
+function jornadasFiltro() {
+  const de = $('#jDe').value, ate = $('#jAte').value, eq = $('#jEq').value, porCh = new Map(), ok = (d, e) => !((de && d < de) || (ate && d > ate) || (eq && e !== eq));
+  JORS.forEach(j => { if (!ok(j.d, j.e)) return; const k = j.d + '|' + j.e, o = porCh.get(k) || { d: j.d, e: j.e, ev: [] }; o.ev = o.ev.concat(j.ev || []); porCh.set(k, o); });
+  // equipes que coletaram sem registrar a jornada: entra só o tempo em parcela
+  (TRAB.recebidas || []).forEach(r => { const d = diaDe(r), e = r.e || '—'; if (d && r.di && r.df && ok(d, e) && !porCh.has(d + '|' + e)) porCh.set(d + '|' + e, { d, e, ev: [], semJor: true }); });
+  const hj = hojeISO();
+  return [...porCh.values()].map(o => Object.assign(o, { r: JOR.resumo(o.ev, o.d === hj && o.ev.length ? Date.now() : null, parcDia(o.e, o.d)) }));
+}
+function parcelasDia(e, d) { return (TRAB.recebidas || []).filter(r => (r.e || '—') === e && diaDe(r) === d).length; }
+function desenharJor() {
+  const eqs = [...new Set([...JORS.values()].map(j => j.e).concat((TRAB.recebidas || []).map(r => r.e || '—')))].sort(), sel = $('#jEq'), v = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + eqs.map(e => `<option>${esc(e)}</option>`).join(''); sel.value = v;
+  const l = jornadasFiltro();
+  const tot = k => l.reduce((s, o) => s + o.r[k], 0), T = tot('total'), parc = l.reduce((s, o) => s + parcelasDia(o.e, o.d), 0);
+  $('#jKpis').innerHTML = [['Jornada registrada', JOR.dur(T), `${l.length} equipe-dia`], ['Em parcela', JOR.dur(tot('parc')), pct(tot('parc'), T)], ['Deslocamento', JOR.dur(tot('desl')), pct(tot('desl'), T)], ['Paradas', JOR.dur(tot('par')), pct(tot('par'), T)], ['Parcelas por hora em parcela', tot('parc') && parc ? fmtC(parc / (tot('parc') / 36e5), 2) : '–', `${parc} parcelas`]]
+    .map(([n, v, s]) => `<div class="kpi"><b>${v}</b><span>${n} · ${esc(s)}</span></div>`).join('');
+  // perdas por motivo (Pareto)
+  const mot = {}; l.forEach(o => Object.entries(o.r.motivos).forEach(([m, ms]) => mot[m] = (mot[m] || 0) + ms));
+  const ml = Object.entries(mot).sort((a, b) => b[1] - a[1]), mx = ml.length ? ml[0][1] : 1, tp = ml.reduce((s, x) => s + x[1], 0); let ac = 0;
+  $('#jPareto').innerHTML = ml.length ? ml.map(([m, ms]) => { ac += ms; return `<div class="jp"><span>${esc(m)}</span><div><i style="width:${ms / mx * 100}%"></i></div><b>${JOR.dur(ms)}</b><small>${pct(ms, tp)} · acum. ${pct(ac, tp)}</small></div>`; }).join('') : '<p class="mut">Nenhuma parada registrada no período.</p>';
+  // por equipe: barras empilhadas
+  const porE = {}; l.forEach(o => { const p = porE[o.e] = porE[o.e] || { e: o.e, desl: 0, parc: 0, par: 0, total: 0, dias: 0, parcelas: 0, semJor: 0 }; ['desl', 'parc', 'par', 'total'].forEach(k => p[k] += o.r[k]); p.dias++; if (o.semJor) p.semJor++; p.parcelas += parcelasDia(o.e, o.d); });
+  const pe = Object.values(porE).sort((a, b) => b.parc / (b.total || 1) - a.parc / (a.total || 1));
+  $('#jEquipes').innerHTML = pe.length ? `<table><thead><tr><th>Equipe</th><th>Distribuição do tempo</th><th class="r">Dias</th><th class="r">Jornada média</th><th class="r">Em parcela</th><th class="r">Desloc.</th><th class="r">Paradas</th><th class="r">Parcelas</th><th class="r">Parc./h em parcela</th><th class="r">Min/parcela</th></tr></thead><tbody>${pe.map(p => `<tr><td><b>${esc(p.e)}</b>${p.semJor ? `<br><small class="mut" title="Nestes dias só há o tempo das parcelas (a equipe não registrou a jornada)">${p.semJor} dia(s) sem jornada</small>` : ''}</td>
+      <td><div class="jbar2">${['parc', 'desl', 'par'].map(k => `<i style="width:${p.total ? p[k] / p.total * 100 : 0}%;background:${JOR.ESTADOS[k].cor}" title="${JOR.ESTADOS[k].nome}: ${JOR.dur(p[k])}"></i>`).join('')}</div></td>
+      <td class="r">${p.dias}</td><td class="r">${JOR.dur(p.total / p.dias)}</td><td class="r">${pct(p.parc, p.total)}</td><td class="r">${pct(p.desl, p.total)}</td><td class="r">${pct(p.par, p.total)}</td><td class="r">${p.parcelas}</td><td class="r">${p.parc && p.parcelas ? fmtC(p.parcelas / (p.parc / 36e5), 2) : '–'}</td><td class="r">${p.parcelas ? Math.round(p.parc / 60000 / p.parcelas) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhuma jornada no período. As equipes registram pelo botão "Iniciar jornada" no app.</p>';
+  graficoHorasJor(l);
+  // linha do tempo do dia
+  const dia = $('#jDia').value, ld = [...new Set([...JORS.values()].filter(j => j.d === dia).map(j => j.e).concat((TRAB.recebidas || []).filter(r => diaDe(r) === dia && r.di && r.df).map(r => r.e || '—')))].sort();
+  const H0 = 5, H1 = 20, xp = ms => { const d = new Date(ms); return Math.max(0, Math.min(100, ((d.getHours() + d.getMinutes() / 60) - H0) / (H1 - H0) * 100)); };
+  $('#jGantt').innerHTML = ld.length ? `<div class="jg"><div></div><div class="jgh">${Array.from({ length: H1 - H0 + 1 }, (_, i) => `<span style="left:${i / (H1 - H0) * 100}%">${H0 + i}h</span>`).join('')}</div>` + ld.map(e => {
+      const ev = [...JORS.values()].filter(j => j.d === dia && j.e === e).flatMap(j => j.ev || []), r = JOR.resumo(ev, dia === hojeISO() && ev.length ? Date.now() : null, parcDia(e, dia));
+      return `<b>${esc(e)}</b><div class="jgl">${r.seg.map(s => `<i style="left:${xp(s.ini)}%;width:${Math.max(0.3, xp(s.fim) - xp(s.ini))}%;background:${JOR.ESTADOS[s.k].cor}" title="${JOR.hm(s.ini)}–${JOR.hm(s.fim)} · ${JOR.ESTADOS[s.k].nome}${s.m ? ': ' + esc(s.m) : ''}${s.x ? ' (' + esc(s.x) + ')' : ''}${s.ref ? ' · ' + esc(s.ref) : ''} · ${JOR.dur(s.ms)}"></i>`).join('')}</div>`;
+    }).join('') + '</div>' : '<p class="mut">Nenhuma jornada neste dia.</p>';
+  $('#jLeg').innerHTML = Object.values(JOR.ESTADOS).map(s => `<span><i style="background:${s.cor}"></i>${s.nome}</span>`).join('');
+}
+const CORES_PERDA = ['#ff6b00', '#c62828', '#8e24aa', '#f9a825', '#6d4c41', '#d81b60', '#00897b', '#546e7a', '#3949ab', '#ef6c00'];
+function graficoHorasJor(l) {
+  const svg = $('#jHoras'), W = svg.clientWidth || 900, H = 340, ml = 46, mb = 52, mt = 22, mr = 10;
+  const pe = {}; l.forEach(o => { const p = pe[o.e] = pe[o.e] || { e: o.e, parc: 0, desl: 0, mot: {}, total: 0 }; p.parc += o.r.parc; p.desl += o.r.desl; p.total += o.r.total; Object.entries(o.r.motivos).forEach(([m, ms]) => p.mot[m] = (p.mot[m] || 0) + ms); });
+  const eqs = Object.values(pe).sort((a, b) => b.parc / (b.total || 1) - a.parc / (a.total || 1));
+  const tm = {}; eqs.forEach(p => Object.entries(p.mot).forEach(([m, ms]) => tm[m] = (tm[m] || 0) + ms));
+  const mots = Object.keys(tm).sort((a, b) => tm[b] - tm[a]), corM = m => CORES_PERDA[mots.indexOf(m) % CORES_PERDA.length];
+  const camadas = [{ k: 'parc', nome: 'Em parcela (produtivo)', cor: '#1f7a3f', v: p => p.parc }, { k: 'desl', nome: 'Deslocamento', cor: '#1a73e8', v: p => p.desl }].concat(mots.map(m => ({ k: 'm:' + m, nome: 'Parada: ' + m, cor: corM(m), v: p => p.mot[m] || 0 })));
+  $('#jHLeg').innerHTML = camadas.map(c => `<span><i style="background:${c.cor}"></i>${esc(c.nome)}</span>`).join('');
+  if (!eqs.length) { svg.innerHTML = '<text x="20" y="40" font-size="13" fill="#55635a">Nenhuma jornada no período.</text>'; return; }
+  const hx = Math.max(...eqs.map(p => p.total)) / 36e5 * 1.08 || 1, Y = h => mt + (H - mt - mb) * (1 - h / hx), bw = Math.min(70, (W - ml - mr) / eqs.length * 0.62), passo = (W - ml - mr) / eqs.length;
+  const st = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(x => x >= hx / 6) || 500;
+  let g = ''; for (let h = 0; h <= hx; h += st) g += `<line x1="${ml}" x2="${W - mr}" y1="${Y(h)}" y2="${Y(h)}" stroke="#e3e8e1"/><text x="${ml - 6}" y="${Y(h) + 4}" text-anchor="end" font-size="11" fill="#55635a">${h} h</text>`;
+  eqs.forEach((p, i) => {
+    const x = ml + i * passo + (passo - bw) / 2; let ac = 0;
+    camadas.forEach(c => { const h = c.v(p) / 36e5; if (h <= 0) return; const y1 = Y(ac + h), y0 = Y(ac), hh = y0 - y1;
+      g += `<rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(hh, .5)}" fill="${c.cor}"><title>${esc(p.e)} · ${esc(c.nome)}: ${JOR.dur(c.v(p))} (${pct(c.v(p), p.total)})</title></rect>`;
+      if (hh >= 14 && bw >= 26) g += `<text x="${x + bw / 2}" y="${y1 + hh / 2 + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.4)" stroke-width="2.5" paint-order="stroke" pointer-events="none">${fmtC(h, 1)}</text>`;
+      ac += h; });
+    g += `<text x="${x + bw / 2}" y="${Y(ac) - 6}" text-anchor="middle" font-size="12" font-weight="800" fill="#1d2b23">${pct(p.parc, p.total)}</text>`;
+    g += `<text x="${x + bw / 2}" y="${H - mb + 16}" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2b23">${esc(p.e)}</text><text x="${x + bw / 2}" y="${H - mb + 31}" text-anchor="middle" font-size="11" fill="#55635a">${fmtC(p.total / 36e5, 1)} h</text>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+}
+['#jDe', '#jAte', '#jEq', '#jDia'].forEach(s => $(s).addEventListener('change', desenharJor));
+$('#jMotSalvar').onclick = async () => {
+  const l = $('#jMot').value.split('\n').map(x => x.trim()).filter(Boolean); if (!l.includes('Outro')) l.push('Outro');
+  try { await FBA.db.collection('config').doc('jornada').set({ motivos: l, atualizado: agora() }); JMOT = l; $('#jMot').value = l.join('\n'); $('#jMotMsg').innerHTML = '<div class="msg ok">Motivos salvos ✓ (os celulares recebem ao abrir com internet)</div>'; }
+  catch (e) { $('#jMotMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+};
+$('#jXls').onclick = () => {
+  const lin = []; jornadasFiltro().forEach(o => o.r.seg.forEach(s => lin.push({ Data: dBr(o.d), Equipe: o.e, Inicio: JOR.hm(s.ini), Fim: JOR.hm(s.fim), Minutos: Math.round(s.ms / 60000), Situacao: JOR.ESTADOS[s.k].nome, Motivo: s.m, Observacao: s.x, Parcela: s.ref })));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lin.length ? lin : [{ aviso: 'sem jornadas no filtro' }]), 'Jornadas');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); a.download = `${hojeISO().replace(/-/g, '')}_jornadas.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+};
+// ==================== IFC e IPC: entregas, DAP × HT e distribuição de cubagem ====================
+const PLANTIOD = new Map(), MATGEN = new Map();   // chave → data de plantio (dd/mm/aaaa) e material genético (cadastro.txt)
+let INV = { fonte: '', prog: null, rec: null, col: {}, carregando: false }, invTipo = 'IFC', invRecom = null;
+const colInv = nome => nome;
+function carregarCadastroCompleto() {
+  if (PLANTIOD.size) return Promise.resolve();
+  return fetch('cadastro.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+    const ls = t.replace(/^\uFEFF/, '').split(/\r?\n/), cab = (ls[0] || '').split('\t').map(norm);
+    const iC = cab.indexOf('chave'), iP = cab.indexOf('dataplantio'), iM = cab.indexOf('matgenetico');
+    ls.slice(1).forEach(l => { const c = l.split('\t'); if (!c[iC]) return; const k = c[iC].trim(); if (iP >= 0 && c[iP]) PLANTIOD.set(k, c[iP].trim()); if (iM >= 0 && c[iM]) MATGEN.set(k, c[iM].trim()); });
+  }).catch(() => {});
+}
+const idadeDe = chave => { const m = String(PLANTIOD.get(chave) || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? (Date.now() - new Date(+m[3], m[2] - 1, +m[1]).getTime()) / (365.25 * 864e5) : null; };
+async function abrirInv() {
+  const f = $('#iFonte').value;
+  if (!FBA || !FBA.auth.currentUser) { $('#iAviso').innerHTML = '<div class="msg err">Conectando ao banco de dados…</div>'; return; }
+  carregarPlantio(); carregarCadastroCompleto();
+  if (INV.fonte !== f || !INV.prog) await carregarInv(f); else desenharInv();
+}
+async function carregarInv(f) {
+  INV = { fonte: f, prog: null, rec: null, col: {}, carregando: true }; invRecom = null; $('#iRecom').innerHTML = '';
+  $('#iAviso').innerHTML = '<div class="msg ok">Carregando programação e entregas…</div>';
+  try {
+    const [pg, st, cf] = await Promise.all([FBA.db.collection(colInv('programacao')).get(), FBA.db.collection(colInv('status')).get(), FBA.db.collection(colInv('config')).get()]);
+    // auditorias programadas na Distribuição do dia: 'talhão|parcela|tipo original' → { dia, equipe }
+    INV.audProg = new Map(); cf.forEach(d => { if (!d.id.startsWith('dist_')) return; const x = d.data(); Object.entries(x.auditoria || {}).forEach(([e, ks]) => (ks || []).forEach(k => { const o = INV.audProg.get(k); if (!o || x.data > o.dia) INV.audProg.set(k, { dia: x.data || d.id.slice(5), e }); })); });
+    const itens = []; pg.forEach(d => (d.data().itens || []).forEach(i => itens.push(i)));
+    const fin = new Map(); st.forEach(d => { const x = d.data(); if (x.st !== 'F') return; const k = x.c + '|' + x.n + '|' + x.t, o = fin.get(k); if (!o || (x.df || '') > (o.df || '')) fin.set(k, x); });
+    // auditorias recebidas: 'talhão|parcela|tipo original'
+    INV.audRec = new Map(); fin.forEach(x => { if (x.t === 'Auditoria') INV.audRec.set(x.c + '|' + x.n + '|' + (x.o || 'IPC'), x); });
+    INV.prog = itens; INV.rec = fin; INV.carregando = false;
+    $('#iAviso').innerHTML = '';
+  } catch (e) { INV.carregando = false; $('#iAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  desenharInv();
+}
+const invItens = () => (INV.prog || []).filter(i => i.t === invTipo && (!$('#iMes').value || i.m === $('#iMes').value));
+const invRecebida = i => INV.rec && INV.rec.get(i.c + '|' + i.n + '|' + i.t);
+function desenharInv() {
+  if (!INV.prog) return;
+  document.querySelectorAll('#iTipos button').forEach(b => b.classList.toggle('pri', b.dataset.t === invTipo));
+  $('#iCub').hidden = invTipo !== 'IPC';
+  const meses = [...new Set(INV.prog.filter(i => i.t === invTipo).map(i => i.m))].sort(), sm = $('#iMes'), vm = sm.value;
+  sm.innerHTML = '<option value="">Todos</option>' + meses.map(m => `<option value="${esc(m)}">${esc(nomeMes(m))}</option>`).join(''); if (meses.includes(vm)) sm.value = vm; else if (!vm && meses.length) sm.value = meses[meses.length - 1];
+  const its = invItens(), fzs = new Map(); its.forEach(i => fzs.set(i.p, i.f));
+  const sf = $('#iFz'), vf = sf.value;
+  sf.innerHTML = '<option value="">Todas</option>' + [...fzs].sort((a, b) => String(a[1]).localeCompare(b[1])).map(([p, n]) => `<option value="${esc(p)}">${esc(n)}</option>`).join(''); sf.value = fzs.has(vf) ? vf : '';
+  const l = its.filter(i => !sf.value || i.p === sf.value), hj = dIso(new Date());
+  const rec = l.filter(invRecebida), venc = l.filter(i => !invRecebida(i) && i.dx && i.dx < hj);
+  const progK = new Set(INV.prog.map(i => i.c + '|' + i.n + '|' + i.t)), fora = [...INV.rec.values()].filter(x => x.t === invTipo && !progK.has(x.c + '|' + x.n + '|' + x.t) && (!sf.value || x.p === sf.value) && (!sm.value || (x.m ? x.m === sm.value : (x.d || '').slice(0, 7) === sm.value)));
+  $('#iKpis').innerHTML = [['Programadas', l.length, invTipo === 'IPC' ? `${fzs.size} bloco(s)/fazenda(s)` : (sm.value ? nomeMes(sm.value) : 'todos os meses')], ['Entregues', rec.length, pct(rec.length, l.length)], ['Pendentes', l.length - rec.length, pct(l.length - rec.length, l.length)], ['Vencidas', venc.length, 'passaram da data máxima'], ['Fora da programação', fora.length, 'medidas sem estar programadas']]
+    .map(([n, v, s], k) => `<div class="kpi"><b style="${k === 3 && v ? 'color:var(--warn)' : k === 1 ? 'color:var(--ok)' : ''}">${v}</b><span>${n} · ${esc(s)}</span></div>`).join('');
+  // por fazenda
+  const metaAud = (() => { const v = parseFloat(localStorage.getItem(invTipo === 'IPC' ? 'metaIpc' : 'metaIfc')); return isFinite(v) && v >= 0 ? v : 5; })();
+  const pf = {}; l.forEach(i => { const o = pf[i.p] = pf[i.p] || { p: i.p, f: i.f, n: 0, r: 0, v: 0, ult: '', dx: '', aP: 0, aR: 0, aPend: [] }; o.n++;
+    const k = i.c + '|' + i.n + '|' + i.t, ap = INV.audProg.get(k), ar = INV.audRec.get(k); if (ar) o.aR++; else if (ap) { o.aP++; o.aPend.push(`P${i.n} ${i.c} (${ap.e}, ${dBr(ap.dia)})`); } const r = invRecebida(i); if (r) { o.r++; if ((r.df || '') > o.ult) o.ult = r.df || ''; } else if (i.dx && i.dx < hj) o.v++; if (i.dx && (!o.dx || i.dx < o.dx)) o.dx = i.dx; });
+  // situação da auditoria do bloco: meta = % configurada em Produtividade sobre as programadas
+  const audSit = o => { const meta = Math.max(1, Math.ceil(o.n * metaAud / 100)); o.meta = meta;
+    if (o.aR >= meta) return `<span class="tag" style="background:#e3f3e8;color:#1f7a3f">OK · ${o.aR}/${meta}</span><br><small class="mut">pode atualizar o IPC</small>`;
+    if (o.aP) return `<span class="tag novo" title="${esc(o.aPend.join('\n'))}">Pendente · ${o.aR}/${meta}</span><br><small class="mut">${o.aP} programada(s) aguardando</small>`;
+    return `<span class="tag novo" style="background:#fdecea;color:#b42318">Pendente · ${o.aR}/${meta}</span><br><small class="mut">${o.aR ? 'faltam ' + (meta - o.aR) : 'nenhuma'} — programe em Distribuição do dia</small>`; };
+  const comAud = invTipo === 'IPC';
+  $('#iFaz').innerHTML = `<thead><tr><th>Fazenda</th><th class="r">Programadas</th><th class="r">Entregues</th><th>% de entrega</th><th class="r">Pendentes</th><th class="r">Vencidas</th><th>Data máxima</th><th>Última entrega</th>${comAud ? '<th>Auditoria do bloco</th>' : ''}</tr></thead><tbody>` +
+    Object.values(pf).sort((a, b) => a.r / a.n - b.r / b.n || String(a.f).localeCompare(b.f)).map(o => `<tr data-ifz="${esc(o.p)}" style="cursor:pointer"><td>${esc(o.f)} <span class="mut">${esc(o.p)}</span></td><td class="r">${o.n}</td><td class="r">${o.r}</td><td>${barra(o.r, o.n)} ${pct(o.r, o.n)}</td><td class="r">${o.n - o.r}</td><td class="r" style="${o.v ? 'color:var(--warn);font-weight:800' : ''}">${o.v || '–'}</td><td>${o.dx ? dBr(o.dx) : '–'}</td><td>${o.ult ? dBr(o.ult.slice(0, 10)) : '–'}</td>${comAud ? `<td>${audSit(o)}</td>` : ''}</tr>`).join('') + '</tbody>';
+  if (comAud) { const bl = Object.values(pf), ok = bl.filter(o => o.aR >= o.meta).length; $('#iKpis').insertAdjacentHTML('beforeend', `<div class="kpi"><b style="color:${ok === bl.length ? 'var(--ok)' : '#8e24aa'}">${ok}/${bl.length}</b><span>Blocos com auditoria OK · meta ${metaAud}% por fazenda</span></div>`); }
+  // entregas acumuladas por dia
+  const dias = {}; rec.forEach(i => { const d = (invRecebida(i).df || invRecebida(i).d || '').slice(0, 10); if (d) dias[d] = (dias[d] || 0) + 1; });
+  const ds = Object.keys(dias).sort(), svg = $('#iSvg'), W = svg.clientWidth || 600, H = 220, ml = 40, mb = 24, mt = 10, mr = 10;
+  if (ds.length) {
+    let ac = 0; const pts = ds.map(d => (ac += dias[d], [d, ac])), top = Math.max(l.length, 1), X = i => ml + (ds.length === 1 ? (W - ml - mr) / 2 : i / (ds.length - 1) * (W - ml - mr)), Y = v => mt + (H - mt - mb) * (1 - v / top);
+    let g = [0, .25, .5, .75, 1].map(f => `<line x1="${ml}" x2="${W - mr}" y1="${Y(top * f)}" y2="${Y(top * f)}" stroke="#e3e8e1"/><text x="${ml - 5}" y="${Y(top * f) + 4}" text-anchor="end" font-size="11" fill="#55635a">${Math.round(f * 100)}%</text>`).join('');
+    g += `<polyline fill="none" stroke="#1f7a3f" stroke-width="2.5" points="${pts.map((p, i) => `${X(i)},${Y(p[1])}`).join(' ')}"/>` + pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p[1])}" r="3.5" fill="#1f7a3f"><title>${dBr(p[0])}: ${p[1]} de ${l.length} (${pct(p[1], l.length)})</title></circle>`).join('');
+    const cada = Math.max(1, Math.ceil(ds.length / 10)); g += ds.map((d, i) => i % cada ? '' : `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#55635a">${d.slice(8, 10)}/${d.slice(5, 7)}</text>`).join('');
+    g += `<text x="${X(pts.length - 1)}" y="${Y(ac) - 8}" text-anchor="end" font-size="12" font-weight="800" fill="#1f7a3f">${pct(ac, l.length)}</text>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  } else svg.innerHTML = `<text x="20" y="40" fill="#55635a" font-size="13">Nenhuma entrega no filtro.</text>`;
+  $('#iArvInfo').innerHTML = INV.col[chColInv()] ? '' : `<button class="btn g" id="iCarArv">Carregar árvores das parcelas entregues</button> <span class="mut">${INV.fonte === 'real' && !FBA.adm ? 'Entre com seu e-mail para ver as árvores.' : ''}</span>`;
+  const b = $('#iCarArv'); if (b) b.onclick = carregarArvInv;
+  desenharDisp();
+}
+const chColInv = () => invTipo + '|' + ($('#iMes').value || '');
+async function carregarArvInv() {
+  const k = chColInv(); $('#iArvInfo').innerHTML = '<span class="mut">Carregando árvores…</span>';
+  try {
+    let q = FBA.db.collection(colInv('coletas')).where('tipo', '==', invTipo); if ($('#iMes').value) q = q.where('mesProg', '==', $('#iMes').value);
+    const s = await q.get(), l = []; s.forEach(d => l.push(Object.assign({ _id: d.id }, d.data())));
+    INV.col[k] = maisRecente(l.filter(x => x.status === 'F'));
+    INV.colTodas = INV.colTodas || {}; INV.colTodas[k] = l;
+    desenharInv();
+  } catch (e) { $('#iArvInfo').innerHTML = `<div class="msg err">${esc(e.message)}${INV.fonte === 'real' ? ' (as coletas reais só abrem com o seu e-mail de administração)' : ''}</div>`; }
+}
+const progInv = x => (INV.prog || []).some(i => i.c === x.chave && String(i.n) === String(x.nm) && i.t === x.tipo);
+const coletasInv = () => (INV.col[chColInv()] || []).filter(x => (!$('#iFz').value || x.projId === $('#iFz').value) && (!$('#iSoProg') || !$('#iSoProg').checked || progInv(x)));
+// árvores com DAP e altura (sem falhas e quebradas)
+function arvoresInv() {
+  const l = [];
+  coletasInv().forEach(x => (x.covas || []).forEach(c => {
+    const dap = c.dap != null ? c.dap : c.cap != null ? c.cap / Math.PI : null, cods = [c.c1, c.c2, c.c3].filter(Boolean);
+    if (!(dap > 0) || !(c.h > 0) || cods.includes('F')) return;   // quebradas entram aqui; a distribuição de cubagem as exclui
+    l.push({ faz: x.projId, tal: x.chave, parc: x.nm, fila: c.f, cova: c.c, fuste: c.u, cod: c.c1 && c.c1 !== 'N' ? c.c1 : (cods.includes('D') ? 'D' : 'N'), dap, cap: c.cap, ht: c.h, estrato: x.matgen || MATGEN.get(x.chave) || '', idade: idadeDe(x.chave), lat: x.lat, lon: x.lon });
+  }));
+  return l;
+}
+const CORES_INV = ['#1f6b45', '#ff6b00', '#1a73e8', '#8e24aa', '#c62828', '#00897b', '#6d4c41', '#f9a825', '#3949ab', '#d81b60'];
+function desenharDisp() {
+  const cv = $('#iDisp'), ctx = cv.getContext('2d'), W = cv.clientWidth || 600, H = 360, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const todas = arvoresInv(), cods = [...new Set(todas.map(x => x.cod))].sort((x, y) => (x === 'N' ? -1 : y === 'N' ? 1 : x.localeCompare(y)));
+  if (!INV.codSel) INV.codSel = null;   // null = todos os códigos
+  const sel = INV.codSel ? new Set(INV.codSel) : new Set(cods), nC = c => todas.filter(x => x.cod === c).length;
+  $('#iCods').innerHTML = cods.length ? '<span class="mut" style="font-weight:700">Códigos:</span>' + cods.map(c => `<label class="tag" style="cursor:pointer;display:inline-flex;gap:4px;align-items:center;${sel.has(c) ? '' : 'opacity:.45'}"><input type="checkbox" data-cod="${esc(c)}" ${sel.has(c) ? 'checked' : ''}> ${esc(c === 'N' ? 'N (normal)' : c)} <small>${nC(c)}</small></label>`).join('') +
+    ' <button class="btn sm" data-cods="todos">Todos</button> <button class="btn sm" data-cods="DN">Só D e N</button>' : '';
+  const a = todas.filter(x => sel.has(x.cod)), fora = coletasInv().filter(x => !progInv(x)).length;
+  $('#iDispInfo').innerHTML = INV.col[chColInv()] ? `${a.length.toLocaleString('pt-BR')} árvores com DAP e altura em ${coletasInv().length} parcelas${fora ? ` · <b style="color:var(--warn)">${fora} parcela(s) fora da programação</b>` : ''}` : '';
+  const lf = (INV.col[chColInv()] || []).filter(x => (!$('#iFz').value || x.projId === $('#iFz').value) && !progInv(x)), stOk = x => INV.rec && INV.rec.get(x.chave + '|' + x.nm + '|' + x.tipo);
+  $('#iFora').innerHTML = lf.length ? `<details ${lf.length <= 10 ? 'open' : ''}><summary><b>Parcelas fora da programação deste filtro (${lf.length})</b></summary><p class="mut" style="margin:6px 0">Estão na coleção <code>${INV.fonte === 'real' ? 'coletas' : 'g_coletas'}</code> do Firebase. No console: Firestore → <code>${INV.fonte === 'real' ? 'coletas' : 'g_coletas'}</code> → cole o nome do documento na busca (ou filtre pelo campo <code>chave</code>).</p>
+    <div class="tbl"><table><thead><tr><th>Fazenda</th><th>Talhão</th><th class="r">Parcela</th><th>Equipe</th><th>Início</th><th>Fim</th><th>Mês da programação</th><th>Na "status"?</th><th>Documento no Firebase</th></tr></thead><tbody>${lf.map(x => `<tr><td>${esc(x.projNome || x.projId)}</td><td>${esc(x.chave)}</td><td class="r">${esc(x.nm)}</td><td>${esc(x.equipe || '')}</td><td>${esc((x.dtIni || '').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1'))}</td><td>${esc((x.dtFim || '').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1'))}</td><td>${esc(x.mesProg || '')}</td><td>${stOk(x) ? 'sim' : '<b>não</b> (só na coletas)'}</td><td><code style="user-select:all">${esc(x._id || '')}</code></td></tr>`).join('')}</tbody></table></div></details>` : '';
+  $('#iXlsInfo').textContent = INV.col[chColInv()] ? `${coletasInv().length} parcela(s) entregue(s) no filtro` : 'Carregue as árvores para baixar.';
+  if (!a.length) { $('#iDispLeg').innerHTML = ''; return; }
+  const cor = $('#iCor').value, grupos = [...new Set(a.map(x => cor === 'faz' ? x.faz : x.estrato || '—'))].sort(), cG = g => CORES_INV[grupos.indexOf(g) % CORES_INV.length];
+  const ml = 42, mb = 34, mt = 10, mr = 12, dx = Math.max(...a.map(x => x.dap)) * 1.05, hx = Math.max(...a.map(x => x.ht)) * 1.05;
+  const X = v => ml + v / dx * (W - ml - mr), Y = v => H - mb - v / hx * (H - mb - mt);
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#55635a'; ctx.strokeStyle = '#e3e8e1';
+  const passo = (m, n) => { const r = m / n, p = Math.pow(10, Math.floor(Math.log10(r))); return [1, 2, 5, 10].map(k => k * p).find(k => k >= r); };
+  for (let v = 0, s = passo(dx, 8); v <= dx; v += s) { ctx.beginPath(); ctx.moveTo(X(v), mt); ctx.lineTo(X(v), H - mb); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(v, X(v), H - mb + 14); }
+  for (let v = 0, s = passo(hx, 6); v <= hx; v += s) { ctx.beginPath(); ctx.moveTo(ml, Y(v)); ctx.lineTo(W - mr, Y(v)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(v, ml - 5, Y(v) + 4); }
+  ctx.textAlign = 'center'; ctx.fillText('DAP (cm)', (ml + W) / 2, H - 4); ctx.save(); ctx.translate(11, (H - mb) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Altura (m)', 0, 0); ctx.restore();
+  ctx.globalAlpha = .65;
+  a.forEach(x => { ctx.fillStyle = cG(cor === 'faz' ? x.faz : x.estrato || '—'); ctx.beginPath(); if (x.cod === 'D') { ctx.moveTo(X(x.dap), Y(x.ht) - 4.5); ctx.lineTo(X(x.dap) + 4, Y(x.ht) + 3); ctx.lineTo(X(x.dap) - 4, Y(x.ht) + 3); } else ctx.arc(X(x.dap), Y(x.ht), 3, 0, 7); ctx.fill(); });
+  ctx.globalAlpha = 1;
+  $('#iDispLeg').innerHTML = grupos.map(g => `<span><i style="background:${cG(g)}"></i>${esc(cor === 'faz' ? (NOMEFZ.get(g) || g) : g)}</span>`).join('') + '<span>● normal · ▲ dominante</span>';
+}
+$('#iTipos').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; invTipo = b.dataset.t; $('#iMes').value = ''; $('#iFz').value = ''; invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); };
+['#iMes', '#iFz'].forEach(s => $(s).addEventListener('change', () => { invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); }));
+$('#iCor').onchange = desenharDisp;
+$('#iSoProg').onchange = desenharDisp;
+$('#iCods').onclick = e => {
+  const b = e.target.closest('[data-cods]'); if (b) { INV.codSel = b.dataset.cods === 'todos' ? null : ['D', 'N']; desenharDisp(); return; }
+  const c = e.target.closest('[data-cod]'); if (!c) return;
+  const todos = [...document.querySelectorAll('#iCods [data-cod]')], marc = todos.filter(x => x.checked).map(x => x.dataset.cod);
+  INV.codSel = marc.length === todos.length ? null : marc; desenharDisp();
+};
+$('#iFonte').onchange = () => carregarInv($('#iFonte').value);
+$('#iFaz').onclick = e => { const r = e.target.closest('[data-ifz]'); if (r) { $('#iFz').value = r.dataset.ifz; desenharInv(); } };
+$('#iXls').onclick = () => {
+  const ps = coletasInv(); if (!ps.length) { $('#iXlsInfo').textContent = 'Nenhuma parcela carregada no filtro.'; return; }
+  const { wb } = planilhaColetas(ps), hj = dIso(new Date()).replace(/-/g, ''), fz = $('#iFz').value;
+  XLSX.writeFile(wb, `${hj}_UA_${invTipo}_${fz ? nomeFaz(NOMEFZ.get(fz) || ps[0].projNome || fz) : 'TODAS'}.xlsx`);
+};
+// ---------- distribuição de cubagem (IPC) ----------
+$('#iGerar').onclick = async () => {
+  await carregarCadastroCompleto();
+  if (!INV.col[chColInv()]) { $('#iRecom').innerHTML = '<div class="msg err">Carregue as árvores primeiro (botão acima).</div>'; return; }
+  const a = arvoresInv(); if (!a.length) { $('#iRecom').innerHTML = '<div class="msg err">Nenhuma árvore com DAP e altura no filtro.</div>'; return; }
+  const am = v => v ? +v : null;
+  invRecom = RECOM.recomendar(a, { ampDap: am($('#iAmpD').value), ampAlt: am($('#iAmpH').value) });
+  // coordenadas: média das parcelas do talhão → UTM 22S
+  const co = {}; coletasInv().forEach(x => { if (x.lat == null) return; const o = co[x.chave] = co[x.chave] || [0, 0, 0]; o[0] += x.lat; o[1] += x.lon; o[2]++; });
+  invRecom.coords = {}; Object.entries(co).forEach(([c, o]) => invRecom.coords[c] = CUB.ll2utm(o[0] / o[2], o[1] / o[2], 22));
+  desenharRecom();
+};
+function desenharRecom() {
+  const r = invRecom; if (!r) return;
+  const tot = r.sel.reduce((s, x) => s + x.cubar, 0), tals = new Set(r.sel.map(x => x.tal));
+  const hs = [...new Map(r.sel.map(x => [x.h.join(), x.h])).values()].sort((a, b) => a[0] - b[0]);
+  const linhas = {}; r.sel.forEach(x => { const k = [x.tal, x.estrato, x.d.join()].join('|'), o = linhas[k] = linhas[k] || { tal: x.tal, faz: x.faz, estrato: x.estrato, idade: x.idade, d: x.d, cap: x.cap, h: {} }; o.h[x.h.join()] = (o.h[x.h.join()] || 0) + x.cubar; });
+  const porD = {}; r.sel.forEach(x => { const k = x.estrato + ' ' + x.d.join(' - '); porD[k] = (porD[k] || 0) + x.cubar; });
+  const mx = Math.max(0, ...Object.values(r.sel.reduce((m, x) => { const k = [x.estrato, x.d, x.h].join('|'); m[k] = (m[k] || 0) + x.cubar; return m; }, {})));
+  $('#iRecom').innerHTML = `<div class="msg ok"><b>${tot} árvores a cubar em ${tals.size} talhão(ões)</b> · classes DAP: ${esc(r.infoDap.metodo)} cm · altura: ${esc(r.infoAlt.metodo)} m · ${r.dados.length} árvores usadas · máx. por DAP × altura: ${mx}</div>
+    ${r.avisos.map(a => `<div class="msg err">${esc(a)}</div>`).join('')}
+    <div class="tbl"><table><thead><tr><th>Fazenda</th><th>Talhão</th><th>Material genético</th><th class="r">Idade</th><th>Classe DAP</th><th>Classe CAP</th>${hs.map(h => `<th class="r">HT ${h[0]}–${h[1]}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${Object.values(linhas).map(o => `<tr><td>${esc(NOMEFZ.get(o.faz) || o.faz)}</td><td>${esc(o.tal)}</td><td>${esc(o.estrato)}</td><td class="r">${o.idade ?? '–'}</td><td>${o.d.join(' - ')}</td><td>${esc(o.cap)}</td>${hs.map(h => `<td class="r"><b>${o.h[h.join()] || ''}</b></td>`).join('')}<td class="r"><b>${Object.values(o.h).reduce((s, x) => s + x, 0)}</b></td></tr>`).join('')}</tbody></table></div>
+    <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap"><button class="btn g" id="iRecXls">Baixar Excel da recomendação</button><button class="btn pri" id="iRecCub" ${FBA && FBA.adm ? '' : 'disabled title="Entre com seu e-mail"'}>Enviar para a programação de cubagem</button></div><div id="iRecMsg"></div>`;
+  $('#iRecXls').onclick = baixarRecom; $('#iRecCub').onclick = enviarRecomCub;
+}
+function baixarRecom() {
+  const r = invRecom, wb = XLSX.utils.book_new(), lab = d => d.join(' - ');
+  const hs = [...new Map(r.sel.map(x => [x.h.join(), x.h])).values()].sort((a, b) => a[0] - b[0]);
+  const plan = [['Fazenda', 'Talhão Selecionado', 'Material Genético', 'Idade', 'Classe DAP', 'Classe CAP', ...hs.map(lab), 'Total Geral']];
+  const linhas = {}; r.sel.forEach(x => { const k = [x.tal, x.estrato, x.d.join()].join('|'), o = linhas[k] = linhas[k] || { x, h: {} }; o.h[x.h.join()] = (o.h[x.h.join()] || 0) + x.cubar; });
+  Object.values(linhas).forEach(({ x, h }) => plan.push([x.faz, x.tal, x.estrato, x.idade, lab(x.d), x.cap, ...hs.map(hh => h[hh.join()] || null), Object.values(h).reduce((s, v) => s + v, 0)]));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(plan), 'Plan_CUB');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.completa.map(x => ({ Estrato: x.estrato, 'Classe DAP': lab(x.d), 'Classe CAP': x.cap, 'Classe Altura': lab(x.h), 'Arvores Disponiveis': x.disp, 'Arvores a Cubar': x.cubar, Fazenda: x.faz, 'Talhão': x.tal, Idade: x.idade }))), 'Recomendacao_Cubagem');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.entries(r.coords).map(([c, v]) => ({ 'Talhão Selecionado': c, POINT_X: v[0], POINT_Y: v[1] }))), 'Coordenadas');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.dados.map(a => ({ Fazenda: a.faz, 'Talhão': a.tal, Parcela: a.parc, 'Cod Arvore': a.cod, 'DAP (cm)': Math.round(a.dap * 100) / 100, 'Altura (m)': Math.round(a.ht * 10) / 10, Estrato: a.estrato, 'Idade (anos)': a.idade != null ? Math.round(a.idade * 10) / 10 : null, 'Classe DAP': lab(r.D.labels ? [r.D.br[a.cd], r.D.br[a.cd + 1]] : []), 'Classe Altura': lab([r.H.br[a.ch], r.H.br[a.ch + 1]]) }))), 'Dados_Filtrados');
+  const fz = $('#iFz').value; XLSX.writeFile(wb, `Recomendacao_Cubagem_${fz || 'IPC'}.xlsx`);
+}
+async function enviarRecomCub() {
+  const r = invRecom, its = r.sel.map(x => ({ f: String(x.faz), c: x.tal, e: x.estrato, i: x.idade, d: x.d, h: x.h, m: x.cubar, disp: x.disp }));
+  // a cubagem pode ter várias linhas iguais (mesma célula, mesmo talhão) — soma
+  const un = new Map(); its.forEach(i => { const k = [i.c, i.e, i.d, i.h].join('|'), o = un.get(k); if (o) o.m += i.m; else un.set(k, i); });
+  const tals = new Set(its.map(i => i.c));
+  if (!confirm(`Enviar ${its.reduce((s, i) => s + i.m, 0)} árvores de ${tals.size} talhão(ões) para a programação de cubagem? Talhões que já estão lá serão substituídos.`)) return;
+  try {
+    const d = await FBA.db.collection('config').doc('cubagem').get(), cur = d.exists ? d.data() : { itens: [], coords: {}, eq: {} };
+    const novo = { itens: (cur.itens || []).filter(i => !tals.has(i.c)).concat([...un.values()]), coords: Object.assign({}, cur.coords || {}, r.coords), eq: cur.eq || {}, atualizado: agora() };
+    await FBA.db.collection('config').doc('cubagem').set(novo);
+    if (typeof CPROG !== 'undefined') { CPROG = Object.assign({ itens: [], coords: {}, eq: {} }, novo); }
+    $('#iRecMsg').innerHTML = '<div class="msg ok">Enviado ✓ Veja na aba Cubagem para escolher as equipes.</div>';
+  } catch (e) { $('#iRecMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
 }
 </script>
 </body>
