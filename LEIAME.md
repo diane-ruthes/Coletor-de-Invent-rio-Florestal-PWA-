@@ -66,5 +66,3 @@ Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por p
 - **Gestão da Programação de Inventário:** Distribuição do dia, Equipes no dia, Retornos das equipes, Carregar programação (com o e-mail das equipes e o botão Publicar).
 - **Indicadores e Desempenho:** Entrega de Inventários (IFC e IPC: % de entrega, vencidas, auditoria por bloco de IPC, DAP × HT com filtro de códigos, Excel das parcelas, distribuição de cubagem com as regras do cubagem_engine.py), Produtividade, Jornadas e perdas.
 - **Cubagem.**
-
-O sistema de testes fica em https://diane-ruthes.github.io/Gestao-Inventario-Florestal/ (coleções `g_*`).
