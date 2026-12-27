@@ -131,6 +131,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <button data-pg="ret"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span><b>Retornos das equipes</b><small>Importar os Excel recebidos</small></span></button>
   <button data-pg="inv"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Entrega de Inventários</b><small>IFC e IPC: entregas, DAP × HT, cubagem</small></span></button>
   <button data-pg="prod"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span><b>Produtividade</b><small>Realizado, pendente e equipes</small></span></button>
+  <button data-pg="aud"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><span><b>Auditorias</b><small>Parcelas conformes e não conformes</small></span></button>
   <button data-pg="jor"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span><b>Jornadas e perdas</b><small>Tempo produtivo, deslocamento e paradas</small></span></button>
   <button data-pg="cub"><svg viewBox="0 0 24 24"><path d="M9 21l1-18h4l1 18z"/><path d="M9.6 9h4.8M9.3 15h5.4"/><path d="M4 21h16"/></svg><span><b>Cubagem</b><small>Recomendação, equipes e andamento</small></span></button>
   <button data-pg="prog"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Carregar programação</b><small>Subir cronograma e ver parcelas</small></span></button>
@@ -264,6 +265,22 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     </div>
   </div>
 </section>
+<section class="pg" id="pg-aud" hidden>
+  <div class="card"><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+    <label class="f" style="margin:0;width:150px">Inventário<select id="aTipo"><option value="">Todos</option><option>IFC</option><option>IPC</option><option>IFQ6</option><option>IFQ12</option></select></label>
+    <label class="f" style="margin:0;width:170px">Auditoria de<input type="date" id="aDe"></label><label class="f" style="margin:0;width:170px">Até<input type="date" id="aAte"></label>
+    <label class="f" style="margin:0;width:200px">Equipe auditada<select id="aEq"></select></label><label class="f" style="margin:0;width:240px">Fazenda<select id="aFz"></select></label>
+    <div style="display:flex;gap:8px"><button class="btn" id="aRec" title="Ler de novo do banco">Atualizar</button><button class="btn pri" id="aXls">Excel</button></div></div></div>
+  <div id="aAviso"></div><div id="aInfo"></div>
+  <div class="kpis" id="aKpis"></div>
+  <div class="duas">
+    <div class="card"><h2>Não conformidades por critério</h2><div class="tbl" id="aCrit"></div><p class="mut">A parcela é <b>não conforme</b> se falhar em qualquer critério de nível parcela ou árvore. Divergência de fustes/covas é só observação.</p></div>
+    <div class="card"><h2>Conformidade por equipe auditada</h2><div class="tbl" id="aEquipes"></div></div>
+  </div>
+  <div id="aDet"></div>
+  <div class="card"><h2>Parcelas auditadas</h2><p class="mut" style="margin-top:0">Clique numa parcela para ver os critérios, os códigos e a comparação árvore a árvore.</p><div class="tbl" id="aLista"></div></div>
+  <div class="card"><h2>Critérios aplicados</h2><div class="tbl" id="aCritTab"></div><p class="mut">Mesmos parâmetros do script de auditoria (app.R v5.1 / auditoria_florestal.py). Auditora = equipe de auditoria (referência); diferença = auditada − auditora; a faixa do erro admissível da altura usa a média da auditora. Remedições: vale a medição mais recente.</p></div>
+</section>
 <section class="pg" id="pg-jor" hidden>
   <div id="jAviso"></div>
   <div class="card"><div style="display:grid;grid-template-columns:repeat(3,minmax(140px,220px)) auto;gap:12px;align-items:end"><label class="f" style="margin:0">De<input type="date" id="jDe"></label><label class="f" style="margin:0">Até<input type="date" id="jAte"></label><label class="f" style="margin:0">Equipe<select id="jEq"></select></label><button class="btn" id="jXls" style="justify-self:start">Excel das jornadas</button></div></div>
@@ -309,6 +326,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <script src="cub-comum.js"></script>
 <script src="jornada-comum.js"></script>
 <script src="cubagem-recom.js"></script>
+<script src="auditoria-comum.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -503,11 +521,11 @@ const fmtN = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toLocaleString(
 const hm = m => m == null ? '–' : m >= 60 ? `${Math.floor(m / 60)}h${p2(Math.round(m % 60))}` : `${Math.round(m)} min`;
 const diaDe = r => (r.df || r.di || r.d || '').slice(0, 10);
 let abaAtual = 'ini';
-const PAGINAS = { ini: 'inicio', prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', inv: 'inventarios', cub: 'cubagem', jor: 'jornadas', ret: 'retornos', prod: 'produtividade' };
+const PAGINAS = { ini: 'inicio', aud: 'auditorias', prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', inv: 'inventarios', cub: 'cubagem', jor: 'jornadas', ret: 'retornos', prod: 'produtividade' };
 // módulos do painel: a tela inicial mostra os módulos; dentro de um, o menu lateral mostra só os itens dele
 const MODULOS = [
   { id: 'campo', nome: 'Gestão da Programação de Inventário', desc: 'Carregar a programação, distribuir as parcelas e acompanhar as equipes em campo.', cor: '#1f6b45', pgs: ['dist', 'eqd', 'ret', 'prog'] },
-  { id: 'ind', nome: 'Indicadores e Desempenho', desc: 'Entregas do IFC e do IPC, produtividade das equipes, tempos e perdas.', cor: '#ff6b00', pgs: ['inv', 'prod', 'jor'] },
+  { id: 'ind', nome: 'Indicadores e Desempenho', desc: 'Entregas do IFC e do IPC, produtividade das equipes, tempos e perdas.', cor: '#ff6b00', pgs: ['inv', 'aud', 'prod', 'jor'] },
   { id: 'cub', nome: 'Cubagem', desc: 'Recomendação de árvores, equipes por talhão e andamento da cubagem.', cor: '#1a73e8', pgs: ['cub'] }
 ];
 const modDe = pg => MODULOS.find(m => m.pgs.includes(pg));
@@ -525,7 +543,7 @@ function mostrar(pg) {
   document.querySelectorAll('#side button[data-pg]').forEach(b => { b.classList.toggle('on', b.dataset.pg === pg); if (b.dataset.pg !== 'ini') b.hidden = !mod || !mod.pgs.includes(b.dataset.pg); });
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
   if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
-  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub(); else if (pg === 'inv') abrirInv(); else if (pg === 'jor') abrirJor();
+  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub(); else if (pg === 'inv') abrirInv(); else if (pg === 'jor') abrirJor(); else if (pg === 'aud') abrirAud();
   window.scrollTo(0, 0);
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
@@ -1088,7 +1106,7 @@ function iniciarFirebaseAdm() {
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
     const leitura = u && u.isAnonymous;
     $('#fbUser').hidden = !(FBA.user || leitura); if (leitura) $('#fbUser').textContent = 'Somente visualização';
-    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); }
+    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); if (abaAtual === 'aud') abrirAud(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
     // sem login: entra só para ver (as regras do banco não deixam gravar)
     if (!u) FBA.auth.signInAnonymously().catch(() => {});
@@ -1614,6 +1632,112 @@ async function enviarRecomCub() {
     $('#iRecMsg').innerHTML = '<div class="msg ok">Enviado ✓ Veja na aba Cubagem para escolher as equipes.</div>';
   } catch (e) { $('#iRecMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 }
+// ==================== AUDITORIAS: conformidade (níveis árvore e parcela) ====================
+let AUDS = null, audCarregando = false;
+const audHoje = () => new Date().toLocaleDateString('sv');
+async function abrirAud() {
+  if (!$('#aAte').value) $('#aAte').value = audHoje();
+  if (!FBA || !FBA.auth.currentUser) { $('#aAviso').innerHTML = '<div class="msg err">Conectando ao banco de dados…</div>'; return; }
+  if (!FBA.adm) { $('#aAviso').innerHTML = '<div class="msg err">Entre com seu e-mail (botão "Entrar" no topo): as medições completas das parcelas só abrem para a administração.</div>'; return; }
+  $('#aAviso').innerHTML = '';
+  if (!AUDS && !audCarregando) await carregarAud(); else desenharAud();
+}
+async function carregarAud() {
+  audCarregando = true; $('#aInfo').innerHTML = '<span class="mut">Carregando auditorias e as parcelas da equipe…</span>';
+  try {
+    const sa = await FBA.db.collection('coletas').where('tipo', '==', 'Auditoria').get(), auds = [];
+    sa.forEach(d => auds.push(Object.assign({ _id: d.id }, d.data())));
+    const um = new Map(); auds.filter(x => x.tipo === 'Auditoria' && x.status === 'F').forEach(x => { const k = x.chave + '|' + x.nm + '|' + (x.tipoOrig || ''), o = um.get(k); if (!o || (x.dtFim || '') > (o.dtFim || '')) um.set(k, x); });   // remedição: vale a mais recente
+    const fin = [...um.values()];
+    // parcelas originais: busca por talhão (até 30 por consulta) e filtra parcela e tipo
+    const chaves = [...new Set(fin.map(x => x.chave))], orig = [];
+    for (let i = 0; i < chaves.length; i += 30) {
+      const s = await FBA.db.collection('coletas').where('chave', 'in', chaves.slice(i, i + 30)).get();
+      s.forEach(d => { const x = d.data(); if (x.tipo !== 'Auditoria' && x.status === 'F') orig.push(Object.assign({ _id: d.id }, x)); });
+    }
+    const om = maisRecente(orig);
+    AUDS = fin.map(a => {
+      const cands = om.filter(o => o.chave === a.chave && +o.nm === +a.nm && (!a.tipoOrig || o.tipo === a.tipoOrig)), o = cands[0] || null;
+      const modo = a.tipoOrig || (o && o.tipo) || 'IFC', base = { a, o, modo, faz: a.projId, fazNome: a.projNome || NOMEFZ.get(a.projId) || a.projId, data: (a.dtFim || a.dtIni || '').slice(0, 10) };
+      if (!o) return Object.assign(base, { sit: 'aguardando' });
+      if (a.equipe && o.equipe && a.equipe === o.equipe) return Object.assign(base, { sit: 'mesma' });
+      const r = AUD.avaliar({ covas: a.covas, equipe: a.equipe, data: a.dtFim }, { covas: o.covas, equipe: o.equipe, data: o.dtFim }, AUD.PARAMS[modo] ? modo : 'IFC');
+      return Object.assign(base, { sit: 'avaliada', r });
+    });
+  } catch (e) { $('#aInfo').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; audCarregando = false; return; }
+  audCarregando = false; $('#aInfo').innerHTML = ''; desenharAud();
+}
+function audFiltradas() {
+  const t = $('#aTipo').value, de = $('#aDe').value, ate = $('#aAte').value, eq = $('#aEq').value, fz = $('#aFz').value;
+  return (AUDS || []).filter(x => (!t || x.modo === t) && (!de || x.data >= de) && (!ate || x.data <= ate) && (!eq || (x.o && x.o.equipe) === eq) && (!fz || x.faz === fz));
+}
+const selo = s => s === 'Conforme' ? '<span class="tag" style="background:#e3f3e8;color:#1f7a3f">Conforme</span>' : s === 'Não conforme' ? '<span class="tag" style="background:#fdecea;color:#b42318">Não conforme</span>' : `<span class="tag novo">${esc(s)}</span>`;
+function desenharAud() {
+  if (!AUDS) return;
+  const opt = (sel, vals, nomes) => { const v = sel.value; sel.innerHTML = '<option value="">Todas</option>' + vals.map(x => `<option value="${esc(x)}">${esc(nomes ? nomes(x) : x)}</option>`).join(''); sel.value = vals.includes(v) ? v : ''; };
+  opt($('#aEq'), [...new Set(AUDS.filter(x => x.o).map(x => x.o.equipe || '—'))].sort());
+  opt($('#aFz'), [...new Set(AUDS.map(x => x.faz))].sort((a, b) => String(NOMEFZ.get(a) || a).localeCompare(NOMEFZ.get(b) || b)), f => (AUDS.find(x => x.faz === f) || {}).fazNome || f);
+  const l = audFiltradas(), av = l.filter(x => x.sit === 'avaliada'), cf = av.filter(x => x.r.resultado === 'Conforme').length, nc = av.filter(x => x.r.resultado === 'Não conforme').length;
+  const ag = l.filter(x => x.sit === 'aguardando').length, mesma = l.filter(x => x.sit === 'mesma').length;
+  const cnt = f => av.filter(f).length;
+  $('#aKpis').innerHTML = [['Parcelas avaliadas', av.length, `${ag} aguardando a medição da equipe${mesma ? ` · ${mesma} descartada(s): mesma equipe` : ''}`], ['Conformes', cf, pct(cf, av.length)], ['Não conformes', nc, pct(nc, av.length)],
+    ['Conformidade', av.length ? pct(cf, av.length) : '–', 'parcelas conformes / avaliadas']].map(([n, v, s], k) => `<div class="kpi"><b style="${k === 1 ? 'color:var(--ok)' : k === 2 && v ? 'color:var(--warn)' : ''}">${v}</b><span>${n} · ${esc(s)}</span></div>`).join('');
+  $('#aCrit').innerHTML = `<table><thead><tr><th>Critério</th><th class="r">Parcelas não conformes</th></tr></thead><tbody>${[
+    ['Média de altura', 'Parcela', cnt(x => x.r.resAlt === 'Não conforme')], ['Altura individual', 'Árvore', cnt(x => x.r.resAltArv === 'Não conforme')],
+    ['Média de diâmetro', 'Parcela', cnt(x => x.r.resDia === 'Não conforme')], ['Diâmetro individual', 'Árvore', cnt(x => x.r.resDiaArv === 'Não conforme')],
+    ['Contagem de fustes/covas', 'Só observação', cnt(x => x.r.difFustes || x.r.difCovas)]].map(([a, b, n]) => `<tr><td>${a} <span class="mut">(${b.toLowerCase()})</span></td><td class="r"><b>${n}</b> <span class="mut">${pct(n, av.length)}</span></td></tr>`).join('')}</tbody></table>`;
+  // por equipe auditada
+  const pe = {}; av.forEach(x => { const e = x.o.equipe || '—', o = pe[e] = pe[e] || { e, n: 0, c: 0 }; o.n++; if (x.r.resultado === 'Conforme') o.c++; });
+  const le = Object.values(pe).sort((a, b) => a.c / a.n - b.c / b.n);
+  $('#aEquipes').innerHTML = le.length ? `<table><thead><tr><th>Equipe auditada</th><th class="r">Avaliadas</th><th class="r">Conformes</th><th class="r">Não conformes</th><th>Conformidade</th></tr></thead><tbody>${le.map(o => `<tr><td><b>${esc(o.e)}</b></td><td class="r">${o.n}</td><td class="r">${o.c}</td><td class="r">${o.n - o.c}</td><td>${barra(o.c, o.n)} ${pct(o.c, o.n)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhuma parcela avaliada no filtro.</p>';
+  // tabela por parcela
+  const ord = l.slice().sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  $('#aLista').innerHTML = ord.length ? `<table><thead><tr><th>Data</th><th>Inv.</th><th>Fazenda</th><th>Talhão</th><th class="r">Parcela</th><th>Equipe auditada</th><th>Auditora</th><th>Resultado</th><th>Motivo</th></tr></thead><tbody>${ord.map((x, i) => `<tr data-ai="${AUDS.indexOf(x)}" style="cursor:pointer"><td>${x.data ? dBr(x.data) : '–'}</td><td>${esc(x.modo)}</td><td>${esc(x.fazNome)}</td><td>${esc(x.a.chave)}</td><td class="r">${esc(x.a.nm)}</td><td>${esc(x.o ? x.o.equipe || '—' : '–')}</td><td>${esc(x.a.equipe || '')}</td>
+      <td>${x.sit === 'avaliada' ? selo(x.r.resultado) : x.sit === 'mesma' ? '<span class="tag novo">Descartada</span>' : '<span class="tag novo">Aguardando equipe</span>'}</td><td class="mut" style="max-width:420px">${esc(x.sit === 'avaliada' ? x.r.motivo : x.sit === 'mesma' ? 'Mesma equipe na auditora e na auditada' : 'A parcela da equipe ainda não chegou ao banco')}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhuma auditoria no filtro.</p>';
+  $('#aDet').innerHTML = '';
+}
+function detalheAud(x) {
+  if (x.sit !== 'avaliada') return;
+  const r = x.r, rot = r.rot, p = r.p, f2 = v => v == null ? '–' : fmtC(v, 2);
+  const linha = (crit, niv, va, vb, dif, lim, res, un) => `<tr><td>${crit}</td><td>${niv}</td><td class="r">${va}</td><td class="r">${vb}</td><td class="r">${dif}</td><td class="r">${lim}</td><td>${selo(res)}</td></tr>`;
+  const arv = r.arvores.slice().sort((a, b) => (+a.fila - +b.fila) || (+a.cova - +b.cova) || (+a.fuste - +b.fuste));
+  $('#aDet').innerHTML = `<div class="card" style="border-left:6px solid ${r.resultado === 'Conforme' ? '#1f7a3f' : '#b42318'}"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h2 style="margin:0">${esc(x.fazNome)} · ${esc(x.a.chave)} · parcela ${esc(x.a.nm)} (${esc(x.modo)})</h2>${selo(r.resultado)}</div>
+    <p class="mut">Auditora: <b>${esc(r.equipeA || '')}</b> em ${dBr((r.dataA || '').slice(0, 10))} · Auditada: <b>${esc(r.equipeB || '')}</b> em ${dBr((r.dataB || '').slice(0, 10))} · ${r.n} fuste(s) pareado(s), ${r.soAuditora} só na auditora, ${r.soAuditada} só na auditada</p>
+    <p><b>Motivo:</b> ${esc(r.motivo)}</p>${r.log.map(t => `<div class="msg err">${esc(t)}</div>`).join('')}
+    <div class="tbl"><table><thead><tr><th>Critério</th><th>Nível</th><th class="r">Auditora</th><th class="r">Auditada</th><th class="r">Diferença</th><th class="r">Erro admissível</th><th>Resultado</th></tr></thead><tbody>
+      ${linha('Média de altura (m)', 'Parcela', f2(r.medAltA), f2(r.medAltB), f2(r.difAlt), r.erroAdm != null ? `± ${fmtC(r.erroAdm, 2)} (faixa ${esc(r.faixa)})` : '–', r.resAlt)}
+      ${linha('Altura individual (m)', 'Árvore', '', '', `${r.nAltNC} fora · máx. ${f2(r.maxAlt)}`, `± ${fmtC(p.tol_alt_arvore, 2)}`, r.resAltArv)}
+      ${p.avalia_dia ? linha(`Média de ${rot} (cm)`, 'Parcela', f2(r.medDiaA), f2(r.medDiaB), f2(r.difDia), `± ${fmtC(p.tol_dia_media, 2)}`, r.resDia) + linha(`${rot} individual (cm)`, 'Árvore', '', '', `${r.nDiaNC} fora · máx. ${f2(r.maxDia)}`, `± ${fmtC(p.tol_dia_arvore, 2)}`, r.resDiaArv) : `<tr><td colspan="7" class="mut">Diâmetro não avaliado em ${esc(x.modo)}</td></tr>`}
+      <tr><td>Fustes / covas</td><td>Contagem</td><td class="r">${r.fustesA} / ${r.covasA}</td><td class="r">${r.fustesB} / ${r.covasB}</td><td class="r">${r.difFustes} / ${r.difCovas}</td><td class="r">observação</td><td>${r.difFustes || r.difCovas ? '<span class="tag novo">Divergente</span>' : '<span class="tag">Igual</span>'}</td></tr></tbody></table></div>
+    ${r.cd01.length ? `<p style="margin:10px 0 4px"><b>Códigos (CD01)</b></p><div class="tbl"><table><thead><tr><th>Código</th><th class="r">Auditora</th><th class="r">Auditada</th><th class="r">Diferença</th></tr></thead><tbody>${r.cd01.map(c => `<tr><td>${esc(c.cd)}</td><td class="r">${c.auditora}</td><td class="r">${c.auditada}</td><td class="r" style="${c.dif ? 'color:var(--warn);font-weight:800' : ''}">${c.dif}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <details style="margin-top:10px"><summary><b>Árvore a árvore (${arv.length})</b> — fora do limite em vermelho</summary><div class="tbl" style="max-height:420px;overflow:auto"><table><thead><tr><th class="r">Fila</th><th class="r">Cova</th><th class="r">Fuste</th><th class="r">Alt. auditora</th><th class="r">Alt. auditada</th><th class="r">Dif. alt.</th><th class="r">${rot} auditora</th><th class="r">${rot} auditada</th><th class="r">Dif. ${rot}</th><th>CD01 auditora / auditada</th></tr></thead><tbody>${arv.map(t => `<tr><td class="r">${esc(t.fila)}</td><td class="r">${esc(t.cova)}</td><td class="r">${esc(t.fuste)}</td><td class="r">${f2(t.altA)}</td><td class="r">${f2(t.altB)}</td><td class="r" style="${t.resAlt === 'Não conforme' ? 'background:#fdecea;color:#b42318;font-weight:800' : ''}">${f2(t.difAlt)}</td><td class="r">${f2(t.diaA)}</td><td class="r">${f2(t.diaB)}</td><td class="r" style="${t.resDia === 'Não conforme' ? 'background:#fdecea;color:#b42318;font-weight:800' : ''}">${f2(t.difDia)}</td><td style="${t.cd === 'Divergente' ? 'color:var(--warn);font-weight:800' : ''}">${esc(t.cdA || '–')} / ${esc(t.cdB || '–')}</td></tr>`).join('')}</tbody></table></div></details></div>`;
+  $('#aDet').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#aLista').onclick = e => { const t = e.target.closest('[data-ai]'); if (t) detalheAud(AUDS[+t.dataset.ai]); };
+['#aTipo', '#aDe', '#aAte', '#aEq', '#aFz'].forEach(s => $(s).addEventListener('change', desenharAud));
+$('#aRec').onclick = () => { AUDS = null; carregarAud(); };
+$('#aXls').onclick = () => {
+  const l = audFiltradas(), av = l.filter(x => x.sit === 'avaliada'), wb = XLSX.utils.book_new(), n2 = v => v == null ? null : Math.round(v * 100) / 100;
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(l.map(x => { const r = x.r || {}; return { Inventário: x.modo, Fazenda: x.fazNome, Talhão: x.a.chave, Parcela: x.a.nm, 'Data auditoria': x.data ? dBr(x.data) : '', 'Equipe auditora': x.a.equipe || '', 'Equipe auditada': x.o ? x.o.equipe || '' : '',
+    'Result. Parcela': x.sit === 'avaliada' ? r.resultado : x.sit === 'mesma' ? 'Descartada (mesma equipe)' : 'Aguardando equipe', Motivo: r.motivo || '', 'Fustes auditora': r.fustesA, 'Fustes auditada': r.fustesB, 'Dif. fustes': r.difFustes, 'Covas auditora': r.covasA, 'Covas auditada': r.covasB, 'Dif. covas': r.difCovas,
+    'Alt. auditora (m)': n2(r.medAltA), 'Alt. auditada (m)': n2(r.medAltB), 'Dif. alt. (m)': n2(r.difAlt), 'Faixa alt.': r.faixa || '', 'Err. adm. alt. (m)': r.erroAdm, 'Result. média alt.': r.resAlt, 'Result. alt. árvore': r.resAltArv,
+    'Diâm. auditora (cm)': n2(r.medDiaA), 'Diâm. auditada (cm)': n2(r.medDiaB), 'Dif. diâm. (cm)': n2(r.difDia), 'Result. média diâm.': r.resDia, 'Result. diâm. árvore': r.resDiaArv }; })), 'Resumo');
+  const nc = []; av.forEach(x => { x.r.arvores.forEach(t => { if (t.resAlt === 'Não conforme') nc.push({ Nível: 'Árvore', Critério: 'Altura individual', Talhão: x.a.chave, Parcela: x.a.nm, Fila: t.fila, Cova: t.cova, Fuste: t.fuste, Auditora: n2(t.altA), Auditada: n2(t.altB), Diferença: n2(t.difAlt), Limite: x.r.p.tol_alt_arvore });
+    if (t.resDia === 'Não conforme') nc.push({ Nível: 'Árvore', Critério: `${x.r.rot} individual`, Talhão: x.a.chave, Parcela: x.a.nm, Fila: t.fila, Cova: t.cova, Fuste: t.fuste, Auditora: n2(t.diaA), Auditada: n2(t.diaB), Diferença: n2(t.difDia), Limite: x.r.p.tol_dia_arvore }); });
+    if (x.r.resAlt === 'Não conforme') nc.push({ Nível: 'Parcela', Critério: 'Média de altura', Talhão: x.a.chave, Parcela: x.a.nm, Auditora: n2(x.r.medAltA), Auditada: n2(x.r.medAltB), Diferença: n2(x.r.difAlt), Limite: x.r.erroAdm });
+    if (x.r.resDia === 'Não conforme') nc.push({ Nível: 'Parcela', Critério: `Média de ${x.r.rot}`, Talhão: x.a.chave, Parcela: x.a.nm, Auditora: n2(x.r.medDiaA), Auditada: n2(x.r.medDiaB), Diferença: n2(x.r.difDia), Limite: x.r.p.tol_dia_media }); });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nc.length ? nc : [{ aviso: 'sem não conformidades' }]), 'NaoConformidades');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(av.flatMap(x => x.r.arvores.map(t => ({ Inventário: x.modo, Talhão: x.a.chave, Parcela: x.a.nm, Fila: t.fila, Cova: t.cova, Fuste: t.fuste, 'Alt. auditora (m)': t.altA, 'Alt. auditada (m)': t.altB, 'Dif. alt. (m)': n2(t.difAlt), 'Result. altura': t.resAlt, 'Diâm. auditora (cm)': n2(t.diaA), 'Diâm. auditada (cm)': n2(t.diaB), 'Dif. diâm. (cm)': n2(t.difDia), 'Result. diâm.': t.resDia, 'CD01 auditora': t.cdA, 'CD01 auditada': t.cdB, 'CD01 confere': t.cd })))), 'Difs_Fustes');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.entries(AUD.PARAMS).flatMap(([m, p]) => [
+    { Inventário: m, Nível: 'Árvore', Critério: 'Altura individual', 'Erro admissível': `± ${fmtC(p.tol_alt_arvore, 2)} m` },
+    { Inventário: m, Nível: 'Parcela', Critério: `Média de altura ≤ ${p.lim_alt[0]} m`, 'Erro admissível': `± ${fmtC(p.erro_alt[0], 2)} m` },
+    { Inventário: m, Nível: 'Parcela', Critério: `Média de altura ${p.lim_alt[0]} – ${p.lim_alt[1]} m`, 'Erro admissível': `± ${fmtC(p.erro_alt[1], 2)} m` },
+    { Inventário: m, Nível: 'Parcela', Critério: `Média de altura > ${p.lim_alt[1]} m`, 'Erro admissível': `± ${fmtC(p.erro_alt[2], 2)} m` },
+    { Inventário: m, Nível: 'Árvore', Critério: 'Diâmetro individual', 'Erro admissível': p.avalia_dia ? `± ${fmtC(p.tol_dia_arvore, 2)} cm` : 'não avaliado' },
+    { Inventário: m, Nível: 'Parcela', Critério: 'Média de diâmetro', 'Erro admissível': p.avalia_dia ? `± ${fmtC(p.tol_dia_media, 2)} cm` : 'não avaliado' }])), 'Criterios');
+  XLSX.writeFile(wb, `${audHoje().replace(/-/g, '')}_RESULTADO_AUDITORIA.xlsx`);
+};
+$('#aCritTab').innerHTML = `<table><thead><tr><th>Inventário</th><th class="r">Altura por árvore</th><th>Média de altura da parcela</th><th class="r">Diâmetro por árvore</th><th class="r">Média de diâmetro</th></tr></thead><tbody>${Object.entries(AUD.PARAMS).map(([m, p]) => `<tr><td><b>${m}</b></td><td class="r">± ${fmtC(p.tol_alt_arvore, 2)} m</td><td>≤ ${p.lim_alt[0]} m: ± ${fmtC(p.erro_alt[0], 2)} · ${p.lim_alt[0]}–${p.lim_alt[1]} m: ± ${fmtC(p.erro_alt[1], 2)} · > ${p.lim_alt[1]} m: ± ${fmtC(p.erro_alt[2], 2)}</td><td class="r">${p.avalia_dia ? '± ' + fmtC(p.tol_dia_arvore, 2) + ' cm' : 'não avaliado'}</td><td class="r">${p.avalia_dia ? '± ' + fmtC(p.tol_dia_media, 2) + ' cm' : 'não avaliado'}</td></tr>`).join('')}</tbody></table>`;
 }
 </script>
 </body>

@@ -66,3 +66,8 @@ Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por p
 - **Gestão da Programação de Inventário:** Distribuição do dia, Equipes no dia, Retornos das equipes, Carregar programação (com o e-mail das equipes e o botão Publicar).
 - **Indicadores e Desempenho:** Entrega de Inventários (IFC e IPC: % de entrega, vencidas, auditoria por bloco de IPC, DAP × HT com filtro de códigos, Excel das parcelas, distribuição de cubagem com as regras do cubagem_engine.py), Produtividade, Jornadas e perdas.
 - **Cubagem.**
+
+## Auditorias (Indicadores e Desempenho)
+- Pareia automaticamente cada auditoria (coleta tipo Auditoria) com a parcela da equipe (mesmo talhão, parcela e tipo original) e roda as regras do script de auditoria (app.R v5.1 / auditoria_florestal.py), nos níveis árvore e parcela.
+- Parâmetros: IFC/IPC altura árvore ±2,00 m, média ≤15/15–25/>25 m: ±0,50/1,00/1,50 m, DAP árvore ±3,0 cm, média ±1,5 cm; IFQ12 ±0,50 m, ≤6/6–7/>7 m: ±0,25/0,50/0,75 m, diâmetro ±0,5 / ±1,5 cm; IFQ6 ±0,15 m, diâmetro não avaliado.
+- Mesma equipe na auditora e na auditada: descartada. Remedição: vale a mais recente. Lógica em `auditoria-comum.js`.
