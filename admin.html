@@ -34,8 +34,15 @@ header small{opacity:.85}
 .side button b{display:block;font-size:15px}.side button small{display:block;font-size:12px;color:var(--mut)}
 .modt{font-size:12px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:10px 12px 2px}.side button.voltar{padding:8px 12px}.side button.voltar svg{width:20px;height:20px}
 body.ini .side{display:none}body.ini .lay{grid-template-columns:minmax(0,1fr)}
-.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.mod{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);display:flex;flex-direction:column;gap:10px;border-top:6px solid var(--c)}.mod:hover{box-shadow:0 6px 20px rgba(0,0,0,.08)}
-.mod h3{margin:0;font-size:19px}.mod p{margin:0;color:var(--mut);font-size:14px}.mod ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:6px}.mod li{display:flex;gap:8px;align-items:center;font-weight:650;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--bg)}.mod li:hover{background:var(--lg)}.mod li svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--g2)}
+.ini{max-width:1280px;margin:0 auto}.iniTopo{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:8px 0 18px}.iniTopo h2{margin:0;font-size:30px;font-weight:650;letter-spacing:-.01em;color:var(--g)}.iniTopo p{margin:4px 0 0;color:var(--mut);font-size:15px}
+.resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:6px;margin-bottom:22px}.resumo>div{padding:16px 20px;border-left:1px solid var(--line);min-width:0}.resumo>div:first-child{border-left:0}
+.resumo b{display:block;font-size:34px;line-height:1.1;font-weight:650;color:var(--g);font-variant-numeric:tabular-nums}.resumo span{display:block;font-size:14px;color:var(--ink);margin-top:4px}.resumo small{display:block;font-size:13px;color:var(--mut);margin-top:2px}.resumo .barra2{height:6px;background:#e7ece4;border-radius:3px;margin-top:10px;overflow:hidden}.resumo .barra2 i{display:block;height:100%;background:var(--g2)}
+.mods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:6px}.mod{padding:22px 22px 18px;border-left:1px solid var(--line);color:var(--ink);display:flex;flex-direction:column;min-width:0}.mod:first-child{border-left:0}
+.mod h3{margin:0 0 6px;font-size:18px;font-weight:650;color:var(--g)}.mod>p{margin:0 0 14px;color:var(--mut);font-size:14px;line-height:1.5;min-height:42px}.mod ul{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.mod li{border-bottom:1px solid var(--line)}.mod li button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:22px 1fr 14px;gap:12px;align-items:center;padding:12px 6px;cursor:pointer;border-radius:4px}.mod li button:hover{background:#f1f5ef}.mod li button:focus-visible{outline:2px solid var(--g2);outline-offset:1px}
+.mod li b{display:block;font-size:15px;font-weight:600}.mod li small{display:block;font-size:13px;color:var(--mut);line-height:1.4}.mod li svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--g2)}.mod li svg.chev{width:14px;height:14px;color:#9aa69c}
+@media (max-width:640px){header{flex-wrap:wrap;padding:12px 14px;gap:8px}header h1{font-size:18px;flex:1 1 100%}header h1 small{display:none}.iniTopo h2{font-size:24px}.resumo b{font-size:28px}}
+@media (max-width:980px){.resumo{grid-template-columns:repeat(2,minmax(0,1fr))}.resumo>div:nth-child(3){border-left:0}.resumo>div:nth-child(n+3){border-top:1px solid var(--line)}.mods{grid-template-columns:1fr}.mod{border-left:0;border-top:1px solid var(--line)}.mod:first-child{border-top:0}}
 .side button:hover{background:var(--bg)}.side button.on{background:var(--lg);box-shadow:inset 3px 0 0 var(--acc)}
 .cont{padding:18px 24px;min-width:0}
 .duas{display:grid;grid-template-columns:380px minmax(0,1fr);gap:18px;align-items:start}
@@ -197,8 +204,11 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <div class="vcards" id="vCards"></div>
 </section>
 <section class="pg" id="pg-ini" hidden>
-  <h2 style="margin:4px 0 14px;font-size:22px">Escolha o módulo</h2>
-  <div class="mods" id="mods"></div>
+  <div class="ini">
+    <div class="iniTopo"><div><h2 id="iniOla">Bom dia</h2><p id="iniData"></p></div></div>
+    <div class="resumo" id="iniResumo" aria-live="polite"></div>
+    <div class="mods" id="mods"></div>
+  </div>
 </section>
 <section class="pg" id="pg-dist" hidden>
   <div class="card dbar">
@@ -524,21 +534,36 @@ let abaAtual = 'ini';
 const PAGINAS = { ini: 'inicio', aud: 'auditorias', prog: 'programacao', eqd: 'equipes', dist: 'distribuicao', inv: 'inventarios', cub: 'cubagem', jor: 'jornadas', ret: 'retornos', prod: 'produtividade' };
 // módulos do painel: a tela inicial mostra os módulos; dentro de um, o menu lateral mostra só os itens dele
 const MODULOS = [
-  { id: 'campo', nome: 'Gestão da Programação de Inventário', desc: 'Carregar a programação, distribuir as parcelas e acompanhar as equipes em campo.', cor: '#1f6b45', pgs: ['dist', 'eqd', 'ret', 'prog'] },
-  { id: 'ind', nome: 'Indicadores e Desempenho', desc: 'Entregas do IFC e do IPC, produtividade das equipes, tempos e perdas.', cor: '#ff6b00', pgs: ['inv', 'aud', 'prod', 'jor'] },
-  { id: 'cub', nome: 'Cubagem', desc: 'Recomendação de árvores, equipes por talhão e andamento da cubagem.', cor: '#1a73e8', pgs: ['cub'] }
+  { id: 'campo', nome: 'Programação e campo', desc: 'Carregue a programação, distribua as parcelas do dia e acompanhe as equipes.', cor: '#1f6b45', pgs: ['dist', 'eqd', 'ret', 'prog'] },
+  { id: 'ind', nome: 'Indicadores e desempenho', desc: 'Entregas do IFC e do IPC, qualidade das auditorias, produtividade, tempos e perdas.', cor: '#ff6b00', pgs: ['inv', 'aud', 'prod', 'jor'] },
+  { id: 'cub', nome: 'Cubagem', desc: 'Árvores a cubar por classe, equipes por talhão e andamento das medições.', cor: '#1a73e8', pgs: ['cub'] }
 ];
 const modDe = pg => MODULOS.find(m => m.pgs.includes(pg));
 (function desenharModulos() {
   const btn = pg => document.querySelector(`#side [data-pg="${pg}"]`);
-  $('#mods').innerHTML = MODULOS.map(m => `<div class="mod" style="--c:${m.cor}" data-mod="${m.id}"><h3>${m.nome}</h3><p>${m.desc}</p><ul>${m.pgs.map(pg => { const b = btn(pg); return b ? `<li data-ir="${pg}">${b.querySelector('svg').outerHTML}${b.querySelector('b').textContent}</li>` : ''; }).join('')}</ul></div>`).join('');
-  $('#mods').onclick = e => { const li = e.target.closest('[data-ir]'); if (li) return mostrar(li.dataset.ir); const m = e.target.closest('[data-mod]'); if (m) mostrar(MODULOS.find(x => x.id === m.dataset.mod).pgs[0]); };
+  const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  $('#mods').innerHTML = MODULOS.map(m => `<section class="mod" aria-label="${m.nome}"><h3>${m.nome}</h3><p>${m.desc}</p><ul>${m.pgs.map(pg => { const b = btn(pg); return b ? `<li><button data-ir="${pg}">${b.querySelector('svg').outerHTML}<span><b>${b.querySelector('b').textContent}</b><small>${b.querySelector('small') ? b.querySelector('small').textContent : ''}</small></span>${chev}</button></li>` : ''; }).join('')}</ul></section>`).join('');
+  $('#mods').onclick = e => { const li = e.target.closest('[data-ir]'); if (li) mostrar(li.dataset.ir); };
 })();
 $('#hIni').onclick = () => mostrar('ini');
+// resumo do dia na tela inicial (programação e retornos já carregados no painel)
+function desenharResumo() {
+  const el = $('#iniResumo'); if (!el) return;
+  const h = new Date(), hj = dIso(h), hr = h.getHours();
+  $('#iniOla').textContent = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
+  const dt = h.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); $('#iniData').textContent = dt.charAt(0).toUpperCase() + dt.slice(1);
+  const rec = (TRAB.recebidas || []).filter(r => r.st === 'F' || !r.st), hoje = rec.filter(r => diaDe(r) === hj), med = hoje.filter(r => r.t !== 'Auditoria'), aud = hoje.filter(r => r.t === 'Auditoria');
+  const eqs = new Set(hoje.map(r => r.e).filter(Boolean)), feitas = new Set(rec.map(r => r.c + '|' + r.n + '|' + r.t));
+  const entrega = t => { const its = (TRAB.itens || []).filter(i => i.t === t); if (!its.length) return null; const ms = [...new Set(its.map(i => i.m))].sort(), mAt = hj.slice(0, 7), m = ms.includes(mAt) ? mAt : ms.filter(x => x <= mAt).pop() || ms[0], l = its.filter(i => i.m === m), r = l.filter(i => feitas.has(i.c + '|' + i.n + '|' + i.t)).length; return { m, n: l.length, r }; };
+  const bloco = (t, e) => e ? `<div><b>${pct(e.r, e.n)}</b><span>${t} de ${nomeMes(e.m).toLowerCase()} entregue</span><small>${e.r} de ${e.n} parcelas</small><div class="barra2"><i style="width:${e.n ? e.r / e.n * 100 : 0}%"></i></div></div>` : `<div><b>–</b><span>${t}</span><small>sem programação carregada</small></div>`;
+  el.innerHTML = `<div><b>${med.length}</b><span>parcelas medidas hoje</span><small>${aud.length ? `e ${aud.length} auditoria(s)` : 'nenhuma auditoria hoje'}</small></div>
+    <div><b>${eqs.size}</b><span>equipes com retorno hoje</span><small>${eqs.size ? [...eqs].sort().slice(0, 4).join(', ') + (eqs.size > 4 ? '…' : '') : 'nenhum envio ainda'}</small></div>
+    ${bloco('IFC', entrega('IFC'))}${bloco('IPC', entrega('IPC'))}`;
+}
 function mostrar(pg) {
   if (!PAGINAS[pg]) pg = 'ini';
   abaAtual = pg;
-  const mod = modDe(pg); document.body.classList.toggle('ini', pg === 'ini');
+  const mod = modDe(pg); document.body.classList.toggle('ini', pg === 'ini'); if (pg === 'ini') desenharResumo();
   $('#modT').textContent = mod ? mod.nome : '';
   document.querySelectorAll('#side button[data-pg]').forEach(b => { b.classList.toggle('on', b.dataset.pg === pg); if (b.dataset.pg !== 'ini') b.hidden = !mod || !mod.pgs.includes(b.dataset.pg); });
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
@@ -1106,7 +1131,7 @@ function iniciarFirebaseAdm() {
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
     const leitura = u && u.isAnonymous;
     $('#fbUser').hidden = !(FBA.user || leitura); if (leitura) $('#fbUser').textContent = 'Somente visualização';
-    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); if (abaAtual === 'aud') abrirAud(); }
+    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'ini') desenharResumo(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); if (abaAtual === 'aud') abrirAud(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
     // sem login: entra só para ver (as regras do banco não deixam gravar)
     if (!u) FBA.auth.signInAnonymously().catch(() => {});
@@ -1138,6 +1163,7 @@ function ouvirStatus() {
     TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, o: x.o || null, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
     EMCOLETA = abertas.length; ABERTAS = abertas;
     if (abaAtual === 'dist') desenharDist();
+    if (abaAtual === 'ini') desenharResumo();
     if (abaAtual === 'eqd') desenharVisao();
     $('#nvInfo').innerHTML = `<b>${TRAB.recebidas.length}</b> parcela(s) finalizada(s) recebida(s) automaticamente · <b>${EMCOLETA}</b> em coleta nos celulares.`;
     const fzs = new Map(); snap.forEach(d => { const x = d.data(); if (x.a === 'app' && x.t === 'IPC') fzs.set(x.p, x.f || x.p); });
