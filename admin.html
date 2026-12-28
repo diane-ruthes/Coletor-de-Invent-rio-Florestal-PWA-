@@ -1593,6 +1593,25 @@ $('#iGerar').onclick = async () => {
   invRecom.coords = {}; Object.entries(co).forEach(([c, o]) => invRecom.coords[c] = CUB.ll2utm(o[0] / o[2], o[1] / o[2], 22));
   desenharRecom();
 };
+// distribuição de frequência de DAP pelas mesmas classes da distribuição de cubagem
+function freqDap(r) {
+  const br = r.D.br, ests = [...new Set(r.dados.map(a => a.estrato || '—'))].sort(), tot = r.dados.length, cub = {};
+  r.sel.forEach(x => { const k = x.d[0]; cub[k] = (cub[k] || 0) + x.cubar; });
+  let ac = 0;
+  return { ests, tot, l: br.slice(0, -1).map((a, i) => { const ts = r.dados.filter(t => t.cd === i), n = ts.length; ac += n;
+    const pe = {}; ests.forEach(e => pe[e] = ts.filter(t => (t.estrato || '—') === e).length);
+    return { d: [a, br[i + 1]], cap: `${(a * Math.PI).toFixed(1)} - ${(br[i + 1] * Math.PI).toFixed(1)}`.replace(/\./g, ','), n, pct: tot ? n / tot * 100 : 0, ac: tot ? ac / tot * 100 : 0, pe, dn: ts.filter(t => t.cod === 'D' || t.cod === 'N').length, cubar: cub[a] || 0 }; }) };
+}
+function graficoFreq(F) {
+  const W = 760, H = 230, ml = 40, mb = 40, mt = 22, mr = 10, n = F.l.length, mx = Math.max(1, ...F.l.map(x => x.pct)), bw = (W - ml - mr) / n;
+  const Y = v => mt + (H - mt - mb) * (1 - v / (mx * 1.1));
+  let g = [0, 25, 50, 75, 100].filter(v => v <= mx * 1.1).map(v => `<line x1="${ml}" x2="${W - mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e8e1"/><text x="${ml - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635a">${v}%</text>`).join('');
+  F.l.forEach((x, i) => { const x0 = ml + i * bw + bw * 0.12, w = bw * 0.76;
+    g += `<rect x="${x0}" y="${Y(x.pct)}" width="${w}" height="${Y(0) - Y(x.pct)}" fill="#1f6b45" rx="3"><title>DAP ${x.d[0]}–${x.d[1]} cm: ${x.n} árvores (${fmtC(x.pct, 1)}%)</title></rect>`;
+    g += `<text x="${x0 + w / 2}" y="${Y(x.pct) - 5}" text-anchor="middle" font-size="11" font-weight="800" fill="#1d2b23">${fmtC(x.pct, 1)}%</text>`;
+    g += `<text x="${x0 + w / 2}" y="${H - mb + 15}" text-anchor="middle" font-size="11" fill="#1d2b23">${x.d[0]}–${x.d[1]}</text><text x="${x0 + w / 2}" y="${H - mb + 29}" text-anchor="middle" font-size="10" fill="#55635a">n=${x.n}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:900px;height:auto">${g}<text x="${(ml + W) / 2}" y="${H - 1}" text-anchor="middle" font-size="11" fill="#55635a">Classe de DAP (cm)</text></svg>`;
+}
 function desenharRecom() {
   const r = invRecom; if (!r) return;
   const tot = r.sel.reduce((s, x) => s + x.cubar, 0), tals = new Set(r.sel.map(x => x.tal));
@@ -1603,6 +1622,9 @@ function desenharRecom() {
   $('#iRecom').innerHTML = `<div class="msg ok"><b>${tot} árvores a cubar em ${tals.size} talhão(ões)</b> · classes DAP: ${esc(r.infoDap.metodo)} cm · altura: ${esc(r.infoAlt.metodo)} m · ${r.dados.length} árvores usadas · máx. por DAP × altura: ${mx}</div>
     ${r.avisos.map(a => `<div class="msg err">${esc(a)}</div>`).join('')}
     <div class="tbl"><table><thead><tr><th>Fazenda</th><th>Talhão</th><th>Material genético</th><th class="r">Idade</th><th>Classe DAP</th><th>Classe CAP</th>${hs.map(h => `<th class="r">HT ${h[0]}–${h[1]}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${Object.values(linhas).map(o => `<tr><td>${esc(NOMEFZ.get(o.faz) || o.faz)}</td><td>${esc(o.tal)}</td><td>${esc(o.estrato)}</td><td class="r">${o.idade ?? '–'}</td><td>${o.d.join(' - ')}</td><td>${esc(o.cap)}</td>${hs.map(h => `<td class="r"><b>${o.h[h.join()] || ''}</b></td>`).join('')}<td class="r"><b>${Object.values(o.h).reduce((s, x) => s + x, 0)}</b></td></tr>`).join('')}</tbody></table></div>
+    ${(() => { const F = freqDap(r); return `<h3 style="margin:16px 0 4px">Distribuição de frequência de DAP</h3><p class="mut" style="margin:0 0 6px">${F.tot} árvores com DAP e altura (sem quebradas), nas mesmas classes da distribuição de cubagem.</p>${graficoFreq(F)}
+      <div class="tbl"><table><thead><tr><th>Classe DAP (cm)</th><th>Classe CAP (cm)</th>${F.ests.length > 1 ? F.ests.map(e => `<th class="r">${esc(e)}</th>`).join('') : ''}<th class="r">Árvores</th><th class="r">%</th><th class="r">% acumulado</th><th class="r">D e N</th><th class="r">A cubar</th></tr></thead><tbody>${F.l.map(x => `<tr><td>${x.d[0]} - ${x.d[1]}</td><td>${x.cap}</td>${F.ests.length > 1 ? F.ests.map(e => `<td class="r">${x.pe[e]}</td>`).join('') : ''}<td class="r"><b>${x.n}</b></td><td class="r">${fmtC(x.pct, 1)}%</td><td class="r">${fmtC(x.ac, 1)}%</td><td class="r">${x.dn}</td><td class="r">${x.cubar || ''}</td></tr>`).join('')}
+      <tr><td colspan="2"><b>Total</b></td>${F.ests.length > 1 ? F.ests.map(e => `<td class="r"><b>${F.l.reduce((s, x) => s + x.pe[e], 0)}</b></td>`).join('') : ''}<td class="r"><b>${F.tot}</b></td><td class="r"><b>100%</b></td><td></td><td class="r"><b>${F.l.reduce((s, x) => s + x.dn, 0)}</b></td><td class="r"><b>${tot}</b></td></tr></tbody></table></div>`; })()}
     <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap"><button class="btn g" id="iRecXls">Baixar Excel da recomendação</button><button class="btn pri" id="iRecCub" ${FBA && FBA.adm ? '' : 'disabled title="Entre com seu e-mail"'}>Enviar para a programação de cubagem</button></div><div id="iRecMsg"></div>`;
   $('#iRecXls').onclick = baixarRecom; $('#iRecCub').onclick = enviarRecomCub;
 }
@@ -1614,6 +1636,8 @@ function baixarRecom() {
   Object.values(linhas).forEach(({ x, h }) => plan.push([x.faz, x.tal, x.estrato, x.idade, lab(x.d), x.cap, ...hs.map(hh => h[hh.join()] || null), Object.values(h).reduce((s, v) => s + v, 0)]));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(plan), 'Plan_CUB');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.completa.map(x => ({ Estrato: x.estrato, 'Classe DAP': lab(x.d), 'Classe CAP': x.cap, 'Classe Altura': lab(x.h), 'Arvores Disponiveis': x.disp, 'Arvores a Cubar': x.cubar, Fazenda: x.faz, 'Talhão': x.tal, Idade: x.idade }))), 'Recomendacao_Cubagem');
+  const F = freqDap(r);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(F.l.map(x => Object.assign({ 'Classe DAP': lab(x.d), 'Classe CAP': x.cap }, F.ests.length > 1 ? F.ests.reduce((o, e) => (o[e] = x.pe[e], o), {}) : {}, { 'Árvores': x.n, '%': Math.round(x.pct * 10) / 10, '% acumulado': Math.round(x.ac * 10) / 10, 'D e N': x.dn, 'A cubar': x.cubar })).concat([{ 'Classe DAP': 'Total', 'Árvores': F.tot, '%': 100 }])), 'Distribuicao_DAP');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.entries(r.coords).map(([c, v]) => ({ 'Talhão Selecionado': c, POINT_X: v[0], POINT_Y: v[1] }))), 'Coordenadas');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.dados.map(a => ({ Fazenda: a.faz, 'Talhão': a.tal, Parcela: a.parc, 'Cod Arvore': a.cod, 'DAP (cm)': Math.round(a.dap * 100) / 100, 'Altura (m)': Math.round(a.ht * 10) / 10, Estrato: a.estrato, 'Idade (anos)': a.idade != null ? Math.round(a.idade * 10) / 10 : null, 'Classe DAP': lab(r.D.labels ? [r.D.br[a.cd], r.D.br[a.cd + 1]] : []), 'Classe Altura': lab([r.H.br[a.ch], r.H.br[a.ch + 1]]) }))), 'Dados_Filtrados');
   const fz = $('#iFz').value; XLSX.writeFile(wb, `Recomendacao_Cubagem_${fz || 'IPC'}.xlsx`);
