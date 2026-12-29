@@ -323,7 +323,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 31</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 32</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -915,7 +915,7 @@ function aCovas(p) {
   app.innerHTML = `<div class="pos">${['fila', 'cova', 'fuste'].map(k => `<div class="step"><span>${k[0].toUpperCase() + k.slice(1)}</span><div class="v"><button data-m="${k}" aria-label="menos">−</button><b id="v_${k}"></b><button data-p="${k}" aria-label="mais">+</button></div></div>`).join('')}</div>
     <div class="card"><p class="mut" id="modo" style="margin:0 0 8px;font-weight:700"></p><div class="grid2">
       <label class="f num">${ehCap ? 'CAP (cm)' : 'DAP (cm)'}<input id="med" inputmode="${S.params.autoDec !== false ? 'numeric' : 'decimal'}" autocomplete="off" enterkeyhint="next"></label>
-      <label class="f num">Altura (m)<input id="alt" inputmode="${S.params.autoDec !== false ? 'numeric' : 'decimal'}" autocomplete="off" enterkeyhint="done"></label></div>
+      <label class="f num"><span>Altura (m) <span id="altCod" class="codAt"></span></span><input id="alt" inputmode="${S.params.autoDec !== false ? 'numeric' : 'decimal'}" autocomplete="off" enterkeyhint="done"></label></div>
       <p class="mut" id="conv" style="margin:6px 0 0"></p><div id="avisos"></div>
       <button class="btn pri w" id="salvar" style="min-height:64px;font-size:20px;margin-top:10px">Salvar e próxima cova</button>
       <div class="grid3" style="margin-top:8px"><button class="btn sm" id="fuste">+ Fuste</button><button class="btn sm" id="fila">Nova fila</button><button class="btn sm" id="sair" hidden>Sair da edição</button><button class="btn sm dan" id="cancel" hidden>Excluir</button></div>
@@ -937,6 +937,9 @@ function aCovas(p) {
     document.querySelectorAll('#chips .chip').forEach(b => b.classList.toggle('on', cods.includes(b.dataset.c)));
     const ex = exigeDap(); med.disabled = !ex; if (!ex) med.value = '';
     $('#legenda').textContent = cods.map(c => `${c} = ${(codigo(c) || { dc: '?' }).dc}`).join(' · ');
+    // código da árvore ao lado da altura, para não precisar rolar até os códigos
+    const cs = cods.filter(c => c !== 'N');
+    $('#altCod').innerHTML = cs.length ? cs.map(c => `<b class="${c === 'D' ? 'd' : c === 'Q' ? 'q' : ''}" title="${esc((codigo(c) || { dc: '' }).dc)}">${esc(c)} <small>${esc((codigo(c) || { dc: '' }).dc)}</small></b>`).join('') : '<b class="n">Normal</b>';
     validar();
   };
   const pintaCont = () => {
