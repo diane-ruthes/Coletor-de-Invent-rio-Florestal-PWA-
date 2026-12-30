@@ -7,6 +7,7 @@ service cloud.firestore {
     // e-mail de envio e programação: celulares leem, só a administração grava
     match /config/{doc} { allow read: if logado(); allow write: if admin(); }
     match /programacao/{doc} { allow read: if logado(); allow write: if admin(); }
+    match /cadastro/{doc} { allow read: if logado(); allow write: if admin(); }
 
     // situação das parcelas (pequena): todos leem, cada celular grava só as suas
     match /status/{doc} {

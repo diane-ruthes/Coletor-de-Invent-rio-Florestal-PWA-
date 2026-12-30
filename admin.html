@@ -174,6 +174,12 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div id="pubMsg"></div><div id="passos" hidden></div>
     <div hidden><input id="repo" value="diane-ruthes/Coletor-de-Invent-rio-Florestal-PWA-"><input id="token" type="password"><input type="checkbox" id="lembrar"><button id="baixar"></button></div>
   </div>
+  <div class="card" style="max-width:760px"><h2>Cadastro de talhões</h2>
+    <p class="mut" style="margin-top:0">Fica guardado no banco de dados, sem arquivo aberto no site. Os celulares baixam sozinhos a versão nova ao abrir com internet e usam sem internet depois.</p>
+    <div id="cadInfo" class="mut">Verificando o cadastro no banco…</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" id="cadSubir">Atualizar cadastro (.txt ou Excel)</button><button class="btn" id="cadBaixar">Baixar cadastro atual</button></div>
+    <input type="file" id="cadArq" accept=".txt,.tsv,.csv,.xlsx,.xls" hidden><div id="cadMsg"></div>
+  </div>
 </section>
 <section class="pg" id="pg-ret" hidden>
   <div class="duas">
@@ -568,7 +574,7 @@ function mostrar(pg) {
   document.querySelectorAll('#side button[data-pg]').forEach(b => { b.classList.toggle('on', b.dataset.pg === pg); if (b.dataset.pg !== 'ini') b.hidden = !mod || !mod.pgs.includes(b.dataset.pg); });
   document.querySelectorAll('.pg').forEach(s => s.hidden = s.id !== 'pg-' + pg);
   if (location.hash.slice(1) !== PAGINAS[pg]) history.replaceState(null, '', '#' + PAGINAS[pg]);
-  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub(); else if (pg === 'inv') abrirInv(); else if (pg === 'jor') abrirJor(); else if (pg === 'aud') abrirAud();
+  if (pg === 'eqd') abrirVisao(); else if (pg === 'dist') abrirDist(); else if (pg === 'prod') produtividade(); else if (pg === 'prog' && mapa) setTimeout(() => mapa.invalidateSize(), 50); else if (pg === 'ret') desenharRet(); else if (pg === 'cub') abrirCub(); else if (pg === 'prog') mostrarCadastro(); else if (pg === 'inv') abrirInv(); else if (pg === 'jor') abrirJor(); else if (pg === 'aud') abrirAud();
   window.scrollTo(0, 0);
 }
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
@@ -613,12 +619,29 @@ function donut(svg, frac) {
     <text x="60" y="66" text-anchor="middle" font-size="22" font-weight="800" fill="#0f1a14">${pct(v * 100, 100)}</text>`;
 }
 // ---------- meta de auditoria ----------
-let PLANTIO = null;   // chave do talhão → ano de plantio (do cadastro.txt)
+// ---------- cadastro de talhões: guardado no Firebase (coleção cadastro), com o cadastro.txt antigo como reserva ----------
+let CADTXT = null, CADMETA = null;
+const hashTxt = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '_' + t.length; };
+async function esperarLogin(ms = 8000) { const t0 = Date.now(); while (!(FBA && FBA.auth && FBA.auth.currentUser) && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 200)); return !!(FBA && FBA.auth && FBA.auth.currentUser); }
+async function lerCadastroNuvem() {
+  if (!(await esperarLogin())) return null;
+  const m = await FBA.db.collection('cadastro').doc('meta').get(); if (!m.exists) return null;
+  CADMETA = m.data(); const ps = [];
+  for (let i = 0; i < (CADMETA.partes || 0); i++) ps.push(FBA.db.collection('cadastro').doc('parte_' + i).get());
+  const txt = (await Promise.all(ps)).map(d => d.exists ? d.data().txt : '').join('');
+  return txt && hashTxt(txt) === CADMETA.versao ? txt : null;
+}
+function obterCadastroTxt() {
+  if (!CADTXT) CADTXT = lerCadastroNuvem().catch(e => { console.warn('cadastro', e); return null; })
+    .then(t => t || fetch('cadastro.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => ''));
+  return CADTXT;
+}
+let PLANTIO = null;   // chave do talhão → ano de plantio (do cadastro)
 const NOMEFZ = new Map();   // código da fazenda → nome (do cadastro.txt)
 const nomeFzR = r => r.f || NOMEFZ.get(String(r.p)) || r.p;
 function carregarPlantio() {
   if (PLANTIO) return Promise.resolve(PLANTIO);
-  return fetch('cadastro.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+  return obterCadastroTxt().then(t => {
     const ls = t.replace(/^﻿/, '').split(/\r?\n/), cab = (ls[0] || '').split('\t').map(norm);
     const iC = cab.indexOf('chave'), iP = cab.indexOf('dataplantio'), iId = cab.indexOf('idprojeto'), iNm = cab.indexOf('projeto'); PLANTIO = new Map();
     if (iC >= 0 && iP >= 0) ls.slice(1).forEach(l => { const c = l.split('\t'), m = String(c[iP] || '').match(/(\d{4})/); if (c[iC] && m) PLANTIO.set(c[iC].trim(), m[1]); if (iId >= 0 && iNm >= 0 && c[iId] && !NOMEFZ.has(c[iId].trim())) NOMEFZ.set(c[iId].trim(), (c[iNm] || '').trim()); });
@@ -1465,7 +1488,7 @@ let INV = { fonte: '', prog: null, rec: null, col: {}, carregando: false }, invT
 const colInv = nome => nome;
 function carregarCadastroCompleto() {
   if (PLANTIOD.size) return Promise.resolve();
-  return fetch('cadastro.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+  return obterCadastroTxt().then(t => {
     const ls = t.replace(/^\uFEFF/, '').split(/\r?\n/), cab = (ls[0] || '').split('\t').map(norm);
     const iC = cab.indexOf('chave'), iP = cab.indexOf('dataplantio'), iM = cab.indexOf('matgenetico');
     ls.slice(1).forEach(l => { const c = l.split('\t'); if (!c[iC]) return; const k = c[iC].trim(); if (iP >= 0 && c[iP]) PLANTIOD.set(k, c[iP].trim()); if (iM >= 0 && c[iM]) MATGEN.set(k, c[iM].trim()); });
@@ -1788,6 +1811,47 @@ $('#aXls').onclick = () => {
   XLSX.writeFile(wb, `${audHoje().replace(/-/g, '')}_RESULTADO_AUDITORIA.xlsx`);
 };
 $('#aCritTab').innerHTML = `<table><thead><tr><th>Inventário</th><th class="r">Altura por árvore</th><th>Média de altura da parcela</th><th class="r">Diâmetro por árvore</th><th class="r">Média de diâmetro</th></tr></thead><tbody>${Object.entries(AUD.PARAMS).map(([m, p]) => `<tr><td><b>${m}</b></td><td class="r">± ${fmtC(p.tol_alt_arvore, 2)} m</td><td>≤ ${p.lim_alt[0]} m: ± ${fmtC(p.erro_alt[0], 2)} · ${p.lim_alt[0]}–${p.lim_alt[1]} m: ± ${fmtC(p.erro_alt[1], 2)} · > ${p.lim_alt[1]} m: ± ${fmtC(p.erro_alt[2], 2)}</td><td class="r">${p.avalia_dia ? '± ' + fmtC(p.tol_dia_arvore, 2) + ' cm' : 'não avaliado'}</td><td class="r">${p.avalia_dia ? '± ' + fmtC(p.tol_dia_media, 2) + ' cm' : 'não avaliado'}</td></tr>`).join('')}</tbody></table>`;
+
+// ---------- atualizar cadastro pelo painel ----------
+async function mostrarCadastro() {
+  const el = $('#cadInfo'); if (!el) return;
+  if (!(await esperarLogin())) { el.textContent = 'Sem conexão com o banco de dados.'; return; }
+  try {
+    const m = await FBA.db.collection('cadastro').doc('meta').get(); CADMETA = m.exists ? m.data() : null;
+    el.innerHTML = CADMETA ? `No banco: <b>${CADMETA.talhoes.toLocaleString('pt-BR')} talhões de plantio</b> (${CADMETA.linhas.toLocaleString('pt-BR')} linhas), atualizado em ${esc(dBr(String(CADMETA.atualizado).slice(0, 10)))} ${esc(String(CADMETA.atualizado).slice(11, 16))}${CADMETA.arquivo ? ' a partir de ' + esc(CADMETA.arquivo) : ''}.`
+      : '<b style="color:var(--warn)">O cadastro ainda não está no banco.</b> Suba o cadastro.txt (ou o Excel do cadastro) para os celulares passarem a recebê-lo daqui.';
+  } catch (e) { el.innerHTML = `<span style="color:var(--warn)">${esc(e.message)}${/permission/i.test(e.message) ? ' — confira se as regras do Firebase têm a coleção cadastro.' : ''}</span>`; }
+}
+$('#cadSubir').onclick = () => { if (!FBA || !FBA.adm) { $('#cadMsg').innerHTML = '<div class="msg err">Entre com seu e-mail para atualizar o cadastro.</div>'; return; } $('#cadArq').click(); };
+$('#cadArq').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('#cadMsg').innerHTML = '<div class="msg ok">Lendo o arquivo…</div>';
+  try {
+    let txt;
+    if (/\.xlsx?$/i.test(f.name)) { const wb = XLSX.read(await f.arrayBuffer()); const ws = wb.Sheets[wb.SheetNames[0]]; txt = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }).map(r => r.map(v => String(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'); }
+    else { txt = await f.text(); if (!txt.includes('\t') && txt.includes(';')) txt = txt.split(/\r?\n/).map(l => l.split(';').join('\t')).join('\n'); }
+    txt = txt.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+    const ls = txt.split('\n'), cab = ls[0].split('\t').map(norm);
+    if (!cab.includes('chave') || !cab.includes('idprojeto')) throw new Error('O arquivo precisa ter as colunas "Id Projeto" e "Chave" (mesmo formato do cadastro.txt).');
+    const iT = cab.indexOf('tipo'), plantio = ls.slice(1).filter(l => { const c = l.split('\t'); return iT < 0 || !c[iT] || norm(c[iT]) === 'plantio'; }).length;
+    if (!confirm(`Atualizar o cadastro com ${f.name}: ${(ls.length - 1).toLocaleString('pt-BR')} linhas, ${plantio.toLocaleString('pt-BR')} talhões de plantio? Os celulares recebem ao abrir o app com internet.`)) { $('#cadMsg').innerHTML = ''; return; }
+    // partes de até ~600 mil caracteres (limite de 1 MB por documento do Firebase)
+    const partes = []; let atual = '';
+    ls.forEach(l => { if (atual.length + l.length + 1 > 600000) { partes.push(atual); atual = ''; } atual += (atual ? '\n' : '') + l; });
+    if (atual) partes.push(atual);
+    for (let i = 1; i < partes.length; i++) partes[i] = '\n' + partes[i];
+    const texto = partes.join(''), versao = hashTxt(texto), b = FBA.db.batch();
+    partes.forEach((p, i) => b.set(FBA.db.collection('cadastro').doc('parte_' + i), { i, txt: p }));
+    b.set(FBA.db.collection('cadastro').doc('meta'), { versao, partes: partes.length, linhas: ls.length - 1, talhoes: plantio, atualizado: agora(), arquivo: f.name });
+    await b.commit();
+    CADTXT = Promise.resolve(texto); PLANTIO = null; PLANTIOD.clear(); MATGEN.clear(); carregarPlantio();
+    $('#cadMsg').innerHTML = `<div class="msg ok">Cadastro atualizado ✓ ${plantio.toLocaleString('pt-BR')} talhões de plantio em ${partes.length} parte(s).</div>`; mostrarCadastro();
+  } catch (err) { $('#cadMsg').innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+};
+$('#cadBaixar').onclick = async () => {
+  const t = await obterCadastroTxt(); if (!t) { $('#cadMsg').innerHTML = '<div class="msg err">Nenhum cadastro disponível.</div>'; return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + t], { type: 'text/plain;charset=utf-8' })); a.download = 'cadastro.txt'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+};
 }
 </script>
 </body>

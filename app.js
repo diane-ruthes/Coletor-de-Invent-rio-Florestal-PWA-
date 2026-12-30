@@ -138,8 +138,23 @@ async function sincronizar(avisar) {
   sincronizando = true; const msgs = [];
   try {
     try {
-      const t = await buscarTxt('cadastro.txt'), h = hashTxt(t);
-      if (!CAD || CAD.hash !== h) { CAD = Object.assign({ hash: h, data: agora() }, parseCadastro(tsvLinhas(t))); dbPut('cadastro', CAD); msgs.push(`cadastro (${CAD.talhoes.length} talhões)`); }
+      // cadastro: vem do banco de dados (coleção cadastro); o cadastro.txt antigo fica só como reserva
+      let ok = false;
+      if (FB && FB.uid) {
+        const m = await FB.db.collection('cadastro').doc('meta').get();
+        if (m.exists) {
+          ok = true; const meta = m.data();
+          if (!CAD || CAD.hash !== meta.versao) {
+            const ps = await Promise.all(Array.from({ length: meta.partes || 0 }, (_, i) => FB.db.collection('cadastro').doc('parte_' + i).get()));
+            const t = ps.map(d => d.exists ? d.data().txt : '').join('');
+            if (hashTxt(t) === meta.versao) { CAD = Object.assign({ hash: meta.versao, data: meta.atualizado || agora() }, parseCadastro(tsvLinhas(t))); dbPut('cadastro', CAD); msgs.push(`cadastro (${CAD.talhoes.length} talhões)`); }
+          }
+        }
+      }
+      if (!ok) {
+        const t = await buscarTxt('cadastro.txt'), h = hashTxt(t);
+        if (!CAD || CAD.hash !== h) { CAD = Object.assign({ hash: h, data: agora() }, parseCadastro(tsvLinhas(t))); dbPut('cadastro', CAD); msgs.push(`cadastro (${CAD.talhoes.length} talhões)`); }
+      }
     } catch (e) { if (avisar) msgs.push('cadastro indisponível'); }
     try {
       const t = await buscarTxt('equipes.txt'), h = hashTxt(t);
@@ -323,7 +338,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 32</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 33</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -1224,7 +1239,7 @@ function vMenu() {
       ${fazs.length ? `<div style="display:grid;gap:8px">${fazs.map(id => `<button class="btn g" data-x="${esc(id)}">${esc(nomeProj(id))}</button>`).join('')}</div>` : '<p class="mut" style="margin:0">Nenhuma coleta ainda.</p>'}
       <div class="grid2" style="margin-top:8px"><button class="btn" id="sh">Compartilhar último arquivo</button><button class="btn" id="bk">Backup (.json)</button></div></div>
     <div class="card"><h2>Cadastro, equipes e códigos</h2>
-      <p class="mut" style="margin-top:0">Atualizados automaticamente a partir dos arquivos <b>cadastro.txt</b>, <b>equipes.txt</b> e <b>codigos.txt</b> do repositório, sempre que o app abre com internet.</p>
+      <p class="mut" style="margin-top:0">Atualizados automaticamente sempre que o app abre com internet: o cadastro vem do banco de dados (atualizado pela administração), equipes e códigos dos arquivos do sistema.</p>
       <p style="margin:0 0 4px">Cadastro: <b>${CAD ? `${CAD.talhoes.length} talhões · ${Object.keys(CAD.projetos).length} fazendas` : 'não carregado'}</b> <span class="mut">${CAD ? '· ' + esc(CAD.data) : ''}</span></p>
       <p style="margin:0 0 4px">Equipes: <b>${LS.equipes.length}</b> <span class="mut">${esc(LS.dEq || '')}</span></p>
       <p style="margin:0 0 10px">Códigos: <b>${LS.codigos.map(c => c.cd).join(' ')}</b></p>
