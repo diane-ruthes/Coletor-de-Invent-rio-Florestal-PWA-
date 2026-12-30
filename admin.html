@@ -154,6 +154,9 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
       <select id="fuso"><option value="22">22 Sul (SIRGAS 2000)</option><option value="21">21 Sul (SIRGAS 2000)</option><option value="23">23 Sul (SIRGAS 2000)</option></select></label>
     <label class="f">Mês da programação (usado quando o arquivo não tem a coluna Mês nem datas, como no IPC)
       <input type="month" id="mesPadrao"></label>
+    <label class="f">Quem executa
+      <select id="execProg"><option value="auto">Pela coluna Bloco (Bloco "Lebatec" = equipe externa)</option><option value="">Equipe própria</option><option value="Lebatec">Lebatec (equipe externa)</option></select></label>
+    <p class="mut" style="margin:-4px 0 0;font-size:13px">As parcelas de equipe externa não aparecem nos celulares. Só entram no acompanhamento e podem ser programadas para auditoria.</p>
     <div id="lido"></div>
   </div>
   <div class="card" id="cRev" hidden><h2><span class="n">2</span>Revisar e adicionar</h2>
@@ -189,6 +192,16 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div class="drop" id="dropR"><b>Arraste os Excel recebidos</b><br><span class="mut">ou clique para escolher</span></div>
     <input type="file" id="arqR" accept=".xlsx,.xls" multiple hidden>
     <div id="lidoR"></div>
+  </div>
+  <div class="card" id="cExt"><h2>Coletas de equipe externa</h2>
+    <p class="mut" style="margin-top:0">Excel no modelo da planilha de inventário (CD_TALHAO, NM_PARCELA, NM_FILA, NM_COVA, NM_CAP_DAP1, NM_DAP, NM_ALTURA, CD_01…). As árvores são gravadas no banco: as parcelas contam como entregues e entram na análise DAP × altura, na cubagem e na comparação com a auditoria.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <label class="f">Equipe executora<select id="exNome"><option>Lebatec</option></select></label>
+      <label class="f">Tipo, quando a planilha não diz (ex.: "PERMANENTE")<select id="exTipo"><option>IFC</option><option>IPC</option><option>IFQ6</option><option>IFQ12</option></select></label>
+    </div>
+    <div class="drop" id="dropX"><b>Arraste o Excel da equipe externa</b><br><span class="mut">ou clique para escolher</span></div>
+    <input type="file" id="arqX" accept=".xlsx,.xls" multiple hidden>
+    <div id="lidoX"></div>
   </div>
   <div class="card" id="cNuvem" hidden><h2>Recebimento automático (banco de dados)</h2>
     <p id="nvInfo" style="margin-top:0"></p>
@@ -239,9 +252,10 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   </div>
 </section>
 <section class="pg" id="pg-inv" hidden>
-  <div class="card"><div style="display:grid;grid-template-columns:auto repeat(2,minmax(150px,240px)) minmax(200px,300px);gap:12px;align-items:end">
+  <div class="card"><div style="display:grid;grid-template-columns:auto repeat(3,minmax(150px,240px));gap:12px;align-items:end">
     <div><span class="mut" style="font-size:13px;font-weight:700">Inventário</span><div id="iTipos" style="display:flex;gap:6px;margin-top:4px"><button class="btn pri" data-t="IFC">IFC</button><button class="btn" data-t="IPC">IPC</button></div></div>
     <label class="f" style="margin:0">Mês da programação<select id="iMes"></select></label><label class="f" style="margin:0">Fazenda / bloco<select id="iFz"></select></label>
+    <label class="f" style="margin:0">Executora<select id="iEx"><option value="">Todas</option><option value="P">Equipe própria</option><option value="Lebatec">Lebatec</option></select></label>
     <select id="iFonte" hidden><option value="real">real</option></select></div></div>
   <div id="iAviso"></div>
   <div class="kpis" id="iKpis"></div>
@@ -387,6 +401,11 @@ const dataHora = v => {
 };
 const tipoDe = nome => { const n = norm(nome); return n.includes('ifq12') ? 'IFQ12' : n.includes('ifq6') ? 'IFQ6' : n.includes('ifc') ? 'IFC' : n.includes('ipc') ? 'IPC' : n.includes('auditoria') ? 'Auditoria' : ''; };
 const mesNum = s => { const i = MESES.findIndex(m => norm(m) === norm(s)); return i < 0 ? null : i + 1; };
+// equipe executora da parcela: '' = própria; nome = equipe externa (não vai para os celulares)
+const EXTERNAS = ['Lebatec'];
+function execDe(bloco) { const v = $('#execProg') ? $('#execProg').value : 'auto'; if (v !== 'auto') return v; const b = norm(bloco); const e = EXTERNAS.find(x => b.includes(norm(x))); return e || ''; }
+const exDe = i => (i && i.ex) || '';
+const nomeEx = ex => ex || 'Própria';
 function lerPlanilha(wb, nomeArq) {
   const zona = +$('#fuso').value, resumo = {}, saida = [], avisos = [];
   const abas = wb.SheetNames.map(n => ({ n, l: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) })).filter(a => a.l.length > 1);
@@ -422,7 +441,9 @@ function lerPlanilha(wb, nomeArq) {
       else if (iLa >= 0) { la = +r[iLa]; lo = +r[iLo]; }
       if (la != null && (la < -34 || la > 6 || lo < -75 || lo > -30)) { avisos.push(`Parcela ${c} P${r[iN]}: coordenada fora do Brasil. Confira o fuso.`); }
       const pid = String(r[iP] ?? c.slice(0, 4)).trim();
-      saida.push({ m: `${ano}-${p2(mm)}`, t, p: pid, f: String(r[iF] ?? pid).trim(), c, n: +r[iN], la, lo, di: dataIso(r[iDi]), dm, dx: dataIso(r[iDx]), b: res.bloco || '' });
+      const it = { m: `${ano}-${p2(mm)}`, t, p: pid, f: String(r[iF] ?? pid).trim(), c, n: +r[iN], la, lo, di: dataIso(r[iDi]), dm, dx: dataIso(r[iDx]), b: res.bloco || '' };
+      const ex = execDe(res.bloco); if (ex) it.ex = ex;
+      saida.push(it);
     }
   }
   if (!saida.length) avisos.push('Nenhuma aba de parcelas encontrada (precisa das colunas Chave, NM_PARCELA, POINT_X e POINT_Y).');
@@ -441,33 +462,36 @@ async function lerArquivos(files) {
 }
 function grupos(itens) { const g = {}; itens.forEach(it => { const k = it.m + '|' + it.t; (g[k] = g[k] || []).push(it); }); return g; }
 const chaveP = i => i.c + '|' + i.n + '|' + i.t;
+function gruposEx(itens) { const g = {}; itens.forEach(it => { const k = it.m + '|' + it.t + '|' + exDe(it); (g[k] = g[k] || []).push(it); }); return g; }
 function revisar() {
-  const g = grupos(NOVOS);
+  const g = gruposEx(NOVOS);
   $('#cRev').hidden = !NOVOS.length;
   $('#rev').innerHTML = Object.entries(g).map(([k, l]) => {
-    const [m, t] = k.split('|'), atuais = TRAB.itens.filter(it => it.m === m && it.t === t), ex = new Set(atuais.map(chaveP));
+    const [m, t, xe] = k.split('|'), atuais = TRAB.itens.filter(it => it.m === m && it.t === t && exDe(it) === xe), ex = new Set(atuais.map(chaveP));
     const novas = l.filter(i => !ex.has(chaveP(i))).length, repetidas = l.length - novas;
     const padrao = t === 'IPC' ? 'somar' : 'substituir';
     return `<div style="margin:0 0 12px"><b>${esc(nomeMes(m))} · ${esc(t)}</b>: ${l.length} parcelas, ${new Set(l.map(i => i.p)).size} fazendas, ${new Set(l.map(i => i.c)).size} talhões
-      ${atuais.length ? `<label class="f" style="margin:6px 0 2px">O que fazer com as ${atuais.length} parcelas ${esc(t)} de ${esc(nomeMes(m))} já programadas?
+      · <span class="tag" style="${xe ? 'background:#fff1e0;color:#9a4d00' : ''}">${esc(nomeEx(xe))}</span>
+      ${atuais.length ? `<label class="f" style="margin:6px 0 2px">O que fazer com as ${atuais.length} parcelas ${esc(t)} de ${esc(nomeMes(m))} já programadas (${esc(nomeEx(xe))})?
         <select data-modo="${esc(k)}"><option value="somar" ${padrao === 'somar' ? 'selected' : ''}>Somar: entram ${novas} nova(s)${repetidas ? `, ${repetidas} já existente(s) atualizada(s)` : ''}, as outras ficam</option>
         <option value="substituir" ${padrao === 'substituir' ? 'selected' : ''}>Substituir: apagar as ${atuais.length} e ficar só com este arquivo</option></select></label>` : '<br><span class="tag novo">novo</span>'}</div>`;
   }).join('');
   desenhar();
 }
 $('#add').onclick = () => {
-  const g = grupos(NOVOS);
+  const g = gruposEx(NOVOS);
   TRAB.lotes = TRAB.lotes || [];
   for (const [k, l] of Object.entries(g)) {
-    const [m, t] = k.split('|'), sel = document.querySelector(`[data-modo="${CSS.escape(k)}"]`), modo = sel ? sel.value : 'substituir';
-    if (modo === 'substituir') TRAB.itens = TRAB.itens.filter(it => !(it.m === m && it.t === t)).concat(l);
+    const [m, t, xe] = k.split('|'), sel = document.querySelector(`[data-modo="${CSS.escape(k)}"]`), modo = sel ? sel.value : 'substituir';
+    // substituir troca só as parcelas da mesma executora (subir a Lebatec não apaga a programação própria)
+    if (modo === 'substituir') { const novasK = new Set(l.map(chaveP)); TRAB.itens = TRAB.itens.filter(it => !(it.m === m && it.t === t && exDe(it) === xe) && !novasK.has(chaveP(it))).concat(l); }
     else {
       // somar: parcelas que já existiam só têm os dados atualizados e continuam no envio original; as novas entram neste envio
       const antigas = new Map(TRAB.itens.filter(it => it.m === m && it.t === t).map(it => [chaveP(it), it]));
       l.forEach(i => { const o = antigas.get(chaveP(i)); if (o && o.l) i.l = o.l; });
       const novas = new Map(l.map(i => [chaveP(i), i])); TRAB.itens = TRAB.itens.filter(it => !novas.has(chaveP(it))).concat(l);
     }
-    TRAB.lotes.push({ id: LOTE.id, data: LOTE.data, arq: LOTE.arq, m, t, n: l.length, modo });
+    TRAB.lotes.push(Object.assign({ id: LOTE.id, data: LOTE.data, arq: LOTE.arq, m, t, n: l.length, modo }, xe ? { ex: xe } : {}));
   }
   NOVOS = []; alterado = true; $('#cRev').hidden = true; $('#lido').innerHTML = '<div class="msg ok">Adicionado. Confira a lista e clique em <b>Publicar programação</b>.</div>';
   desenhar();
@@ -560,11 +584,11 @@ function desenharResumo() {
   const dt = h.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); $('#iniData').textContent = dt.charAt(0).toUpperCase() + dt.slice(1);
   // as equipes terminam de enviar no fim do dia: o resumo mostra o dia anterior (e o parcial de hoje)
   const on = new Date(h); on.setDate(on.getDate() - 1); const ontem = dIso(on);
-  const rec = (TRAB.recebidas || []).filter(r => r.st === 'F' || !r.st), doDia = rec.filter(r => diaDe(r) === ontem), med = doDia.filter(r => r.t !== 'Auditoria'), aud = doDia.filter(r => r.t === 'Auditoria');
-  const hojeMed = rec.filter(r => diaDe(r) === hj && r.t !== 'Auditoria').length;
+  const rec = (TRAB.recebidas || []).filter(r => r.st === 'F' || !r.st), doDia = rec.filter(r => diaDe(r) === ontem && !r.ex), med = doDia.filter(r => r.t !== 'Auditoria'), aud = doDia.filter(r => r.t === 'Auditoria');
+  const hojeMed = rec.filter(r => diaDe(r) === hj && r.t !== 'Auditoria' && !r.ex).length;
   const eqs = new Set(doDia.map(r => r.e).filter(Boolean)), feitas = new Set(rec.map(r => r.c + '|' + r.n + '|' + r.t));
-  const entrega = t => { const its = (TRAB.itens || []).filter(i => i.t === t); if (!its.length) return null; const ms = [...new Set(its.map(i => i.m))].sort(), mAt = hj.slice(0, 7), m = ms.includes(mAt) ? mAt : ms.filter(x => x <= mAt).pop() || ms[0], l = its.filter(i => i.m === m), r = l.filter(i => feitas.has(i.c + '|' + i.n + '|' + i.t)).length; return { m, n: l.length, r }; };
-  const bloco = (t, e) => e ? `<div><b>${pct(e.r, e.n)}</b><span>${t} de ${nomeMes(e.m).toLowerCase()} entregue</span><small>${e.r} de ${e.n} parcelas</small><div class="barra2"><i style="width:${e.n ? e.r / e.n * 100 : 0}%"></i></div></div>` : `<div><b>–</b><span>${t}</span><small>sem programação carregada</small></div>`;
+  const entrega = t => { const its = (TRAB.itens || []).filter(i => i.t === t); if (!its.length) return null; const ms = [...new Set(its.map(i => i.m))].sort(), mAt = hj.slice(0, 7), m = ms.includes(mAt) ? mAt : ms.filter(x => x <= mAt).pop() || ms[0], l = its.filter(i => i.m === m), ok = i => feitas.has(i.c + '|' + i.n + '|' + i.t), r = l.filter(ok).length, lx = l.filter(i => i.ex); return { m, n: l.length, r, nx: lx.length, rx: lx.filter(ok).length }; };
+  const bloco = (t, e) => e ? `<div><b>${pct(e.r, e.n)}</b><span>${t} de ${nomeMes(e.m).toLowerCase()} entregue</span><small>${e.r} de ${e.n} parcelas${e.nx ? ` · própria ${e.r - e.rx}/${e.n - e.nx} · Lebatec ${e.rx}/${e.nx}` : ''}</small><div class="barra2"><i style="width:${e.n ? e.r / e.n * 100 : 0}%"></i></div></div>` : `<div><b>–</b><span>${t}</span><small>sem programação carregada</small></div>`;
   const dOntem = on.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
   el.innerHTML = `<div><b>${med.length}</b><span>parcelas medidas ontem</span><small>${esc(dOntem)}${aud.length ? ` e ${aud.length} auditoria(s)` : ''} · hoje até agora: ${hojeMed}</small></div>
     <div><b>${eqs.size}</b><span>equipes com retorno ontem</span><small>${eqs.size ? [...eqs].sort().slice(0, 4).join(', ') + (eqs.size > 4 ? '…' : '') : 'nenhum envio'}</small></div>
@@ -798,6 +822,92 @@ async function lerRetornos(files) {
   $('#lidoR').innerHTML = `<div class="msg ${lidas.size ? 'ok' : 'err'}">${files.length} arquivo(s): <b>${lidas.size}</b> parcelas lidas · ${novas} novas · ${atual} já recebidas antes (atualizadas)${fora ? ` · ${fora} fora da programação` : ''}.${lidas.size ? '<br>Clique em <b>Publicar programação</b> para os celulares verem.' : ''}</div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 6).map(esc).join('<br>')}</div>` : '');
   desenhar(); if (abaAtual === 'prod') produtividade();
 }
+// ---------- coletas de equipe externa: Excel no modelo da planilha → coletas + status no banco ----------
+const TIPOS_INV = ['IPC', 'IFC', 'IFQ6', 'IFQ12'];
+const numX = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+function lerExternasWb(wb, nomeArq, ex, tipoPad, zona) {
+  const parc = new Map(), avisos = [];
+  for (const n of wb.SheetNames) {
+    const l = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+    if (l.length < 2) continue;
+    const cab = l[0].map(norm), ix = k => cab.indexOf(k);
+    const I = { c: ix('cdtalhao'), n: ix('nmparcela'), fz: ix('cdfazenda'), pj: ix('cdprojeto'), fs: ix('faseid'), t: ix('dctipoparcela'), fo: ix('dcformaparcela'), ar: ix('nmareaparcela'), lg: ix('nmlargparcela'), cp: ix('nmcompparcela'), dl: ix('nmdeclarparcela'),
+      di: ix('dtinicial'), df: ix('dtfinal'), e: ix('cdequipe'), la: ix('nmlatitude'), lo: ix('nmlongitude'), al: ix('nmaltitude'), mg: ix('dcmatgen'), ma: ix('dcmaterial'), ob: ix('txobservacao'),
+      fi: ix('nmfila'), cv: ix('nmcova'), fu: ix('nmfuste'), cap: ix('nmcapdap1'), dap: ix('nmdap'), h: ix('nmaltura'), c1: ix('cd01'), c2: ix('cd02'), c3: ix('cd03'), nota: ix('nmnota') };
+    if (I.c < 0 || I.n < 0 || I.cv < 0) { if (l[0].some(v => v != null)) avisos.push(`${nomeArq} / ${n}: sem as colunas CD_TALHAO, NM_PARCELA e NM_COVA; aba ignorada.`); continue; }
+    const g = (r, k) => I[k] >= 0 ? r[I[k]] : null, txt = (r, k) => { const v = g(r, k); return v == null ? '' : String(v).replace(/\u00a0/g, ' ').trim(); };
+    for (const r of l.slice(1)) {
+      if (r[I.c] == null || r[I.n] == null) continue;
+      const c = String(r[I.c]).trim(), nn = +r[I.n];
+      let t = txt(r, 't').toUpperCase(); t = TIPOS_INV.find(x => x === t) || '';
+      if (!t) { const cand = TRAB.itens.filter(i => i.c === c && i.n === nn && i.t !== 'Auditoria'); t = cand.length === 1 ? cand[0].t : tipoPad; }
+      const k = c + '|' + nn + '|' + t;
+      let p = parc.get(k);
+      if (!p) {
+        // projeto: CD_FAZENDA numérico; quando vem o nome da fazenda, o código fica em FASEID / CD_PROJETO
+        const fzTxt = txt(r, 'fz'), numFz = /^\d+$/.test(fzTxt), pid = numFz ? fzTxt : (txt(r, 'pj').match(/^\d+$/) ? txt(r, 'pj') : txt(r, 'fs').match(/^\d+$/) ? txt(r, 'fs') : c.slice(0, 4));
+        const prog = TRAB.itens.find(i => i.c === c && i.n === nn && i.t === t);
+        let la = numX(g(r, 'la')), lo = numX(g(r, 'lo'));
+        if (la != null && lo != null) {
+          if (Math.abs(la) > 1e6 && Math.abs(la) < 1e7 && Math.abs(lo) < 1e6) [la, lo] = utm2ll(lo, la, zona);        // UTM: latitude = Norte, longitude = Este
+          else if (Math.abs(la) > 1e6 && Math.abs(lo) > 1e6 && Math.abs(lo) < 1e7 && Math.abs(la) < 1e6) [la, lo] = utm2ll(la, lo, zona);
+          else if (Math.abs(la) > 1000) { la = la / 1e6; lo = lo / 1e6; }                                               // graus × 1.000.000 (modelo do app)
+          if (!(la > -34 && la < 6 && lo > -75 && lo < -30)) { la = null; lo = null; }
+        } else { la = null; lo = null; }
+        const forma = /^r/i.test(txt(r, 'fo')) ? 'R' : 'C', di = dataHora(g(r, 'di')), df = dataHora(g(r, 'df')) || di;
+        p = { chave: c, nm: nn, tipo: t, projId: pid, projNome: prog ? prog.f : (numFz ? (NOMEFZ.get(pid) || pid) : fzTxt), forma, areaM2: numX(g(r, 'ar')), larg: numX(g(r, 'lg')), comp: numX(g(r, 'cp')), decLar: numX(g(r, 'dl')),
+          dtIni: di || null, dtFim: df || null, equipe: txt(r, 'e'), lat: la, lon: lo, alt: numX(g(r, 'al')), matgen: txt(r, 'mg') || MATGEN.get(c) || null, mesProg: prog ? prog.m : (df ? df.slice(0, 7) : null), prog: !!prog,
+          status: 'F', capdap: 'C', ex, origem: nomeArq, obs: txt(r, 'ob') || null, covas: [], _cv: new Set() };
+        parc.set(k, p);
+      }
+      const cap = numX(g(r, 'cap')); let dap = numX(g(r, 'dap')); const h = numX(g(r, 'h'));
+      if (!(dap > 0) && cap > 0) dap = +(cap / Math.PI).toFixed(2);
+      const cod = k2 => { const v = txt(r, k2).toUpperCase(); return v || null; };
+      const cova = { f: numX(g(r, 'fi')), c: numX(g(r, 'cv')), u: numX(g(r, 'fu')) || 1, cap: cap > 0 ? cap : null, dap: dap > 0 ? dap : null, h: h > 0 ? h : null, c1: cod('c1'), c2: cod('c2'), c3: cod('c3'), nota: txt(r, 'nota') || null };
+      const ck = cova.f + '/' + cova.c + '/' + cova.u;
+      if (p._cv.has(ck)) { p.rep = (p.rep || 0) + 1; continue; }   // linha repetida da mesma árvore
+      p._cv.add(ck); p.covas.push(cova);
+    }
+  }
+  return { parc: [...parc.values()], avisos };
+}
+async function lerExternas(files) {
+  const ex = $('#exNome').value, tipoPad = $('#exTipo').value, zona = +$('#fuso').value, out = $('#lidoX');
+  if (!FBA || !FBA.adm) { out.innerHTML = '<div class="msg err">Entre com seu e-mail (botão "Entrar" no topo) para gravar as coletas no banco.</div>'; return; }
+  out.innerHTML = '<div class="msg ok">Lendo…</div>';
+  await Promise.resolve(carregarPlantio()).catch(() => {});
+  let ps = [], avisos = [];
+  for (const f of files) {
+    try { const r = lerExternasWb(XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }), f.name, ex, tipoPad, zona); ps = ps.concat(r.parc); avisos = avisos.concat(r.avisos); }
+    catch (e) { avisos.push(`${f.name}: ${e.message}`); }
+  }
+  if (!ps.length) { out.innerHTML = `<div class="msg err">Nenhuma parcela lida.${avisos.length ? '<br>' + avisos.map(esc).join('<br>') : ''}</div>`; return; }
+  const uid = FBA.auth.currentUser.uid, hj = agora().slice(0, 10), semCoord = ps.filter(p => p.lat == null).length, rep = ps.reduce((a, p) => a + (p.rep || 0), 0);
+  try {
+    for (let i = 0; i < ps.length; i += 200) {
+      const b = FBA.db.batch();
+      ps.slice(i, i + 200).forEach(p => {
+        const { _cv, prog, rep: _r, ...doc } = p, id = `${p.chave}_${p.nm}_${p.tipo}_ext`.replace(/[\/\s]/g, '-'), l = p.covas;
+        b.set(FBA.db.collection('coletas').doc(id), Object.assign(doc, { uid, coletor: ex, importado: agora() }));
+        b.set(FBA.db.collection('status').doc(id), { uid, c: p.chave, n: p.nm, t: p.tipo, p: p.projId, f: p.projNome || '', e: p.equipe || ex, ex, st: 'F', m: p.mesProg || '', d: (p.dtFim || '').slice(0, 10), di: p.dtIni || '', df: p.dtFim || '',
+          q: l.length, h: l.filter(c => c.h > 0).length, cv: new Set(l.map(c => c.f + '/' + c.c)).size, fa: l.filter(c => [c.c1, c.c2, c.c3].includes('F')).length, a: p.origem, r: hj });
+      });
+      await b.commit();
+    }
+  } catch (e) { out.innerHTML = `<div class="msg err">Não gravou no banco: ${esc(e.message)}</div>`; return; }
+  const noProg = ps.filter(p => p.prog).length, eqs = [...new Set(ps.map(p => p.equipe).filter(Boolean))];
+  out.innerHTML = `<div class="msg ok"><b>${ps.length}</b> parcelas da ${esc(ex)} gravadas no banco (${ps.reduce((a, p) => a + p.covas.length, 0)} árvores, ${new Set(ps.map(p => p.chave)).size} talhões, ${eqs.length} equipe(s)).<br>
+    ${noProg} estão na programação · <b>${ps.length - noProg}</b> fora da programação${semCoord ? ` · ${semCoord} sem coordenada` : ''}${rep ? ` · ${rep} linha(s) repetida(s) ignorada(s)` : ''}.
+    Importar o mesmo arquivo de novo só atualiza as parcelas, não duplica.</div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 8).map(esc).join('<br>')}</div>` : '') +
+    (ps.length - noProg ? `<details style="margin-top:8px"><summary class="mut">Parcelas fora da programação</summary><p class="mut" style="font-size:13px">${esc(Object.entries(ps.filter(p => !p.prog).reduce((o, p) => { (o[p.chave] = o[p.chave] || []).push(p.nm); return o; }, {})).map(([c, ns]) => `${c}: P ${ns.sort((a, b) => a - b).join(', ')}`).join(' · '))}</p></details>` : '');
+  INV.prog = null; AUDS = null;   // recarrega Entrega de Inventários e Auditorias
+}
+const dropX = $('#dropX');
+dropX.onclick = () => $('#arqX').click();
+$('#arqX').onchange = e => { if (e.target.files.length) lerExternas([...e.target.files]); e.target.value = ''; };
+dropX.ondragover = e => { e.preventDefault(); dropX.classList.add('on'); };
+dropX.ondragleave = () => dropX.classList.remove('on');
+dropX.ondrop = e => { e.preventDefault(); dropX.classList.remove('on'); if (e.dataTransfer.files.length) lerExternas([...e.dataTransfer.files]); };
 const dropR = $('#dropR');
 dropR.onclick = () => $('#arqR').click();
 $('#arqR').onchange = e => { if (e.target.files.length) lerRetornos([...e.target.files]); e.target.value = ''; };
@@ -914,11 +1024,16 @@ async function carregarDist(data) {
   DIST = { data, equipes: {}, auditoria: {} };
   if (FBA && FBA.adm) { try { const d = await FBA.db.collection('config').doc('dist_' + data).get(); if (d.exists) DIST = Object.assign({ data, equipes: {}, auditoria: {} }, d.data()); } catch (e) { $('#dAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }
 }
+// parcelas de equipe externa programadas para auditoria: vão junto na distribuição, porque os celulares não têm essas parcelas na programação
+function extDist() {
+  const o = {}; Object.values(DIST.auditoria || {}).forEach(ks => (ks || []).forEach(k => { const [c, n, t] = k.split('|'), it = TRAB.itens.find(i => i.ex && i.c === c && String(i.n) === n && i.t === t); if (it) { const { novo, ...r } = it; o[k] = r; } }));
+  return o;
+}
 function salvarDist() {
   if (!FBA || !FBA.adm) return;
   $('#dSalvo').textContent = 'Salvando…'; clearTimeout(tDist);
   tDist = setTimeout(async () => {
-    try { await FBA.db.collection('config').doc('dist_' + DIST.data).set({ data: DIST.data, equipes: DIST.equipes || {}, auditoria: DIST.auditoria || {}, atualizado: agora() }); $('#dSalvo').textContent = 'Salvo ✓ (as equipes já veem no celular)'; }
+    try { await FBA.db.collection('config').doc('dist_' + DIST.data).set({ data: DIST.data, equipes: DIST.equipes || {}, auditoria: DIST.auditoria || {}, ext: extDist(), atualizado: agora() }); $('#dSalvo').textContent = 'Salvo ✓ (as equipes já veem no celular)'; }
     catch (e) { $('#dSalvo').textContent = 'Erro ao salvar: ' + e.message; }
   }, 600);
 }
@@ -937,7 +1052,7 @@ function itensDist() {
   const mk = $('#dMes').value, fz = $('#dFz').value, so = $('#dSoPend').checked;
   if (MODO === 'aud') // só parcelas já medidas (não as que já são de auditoria); "só pendentes" = ainda não auditadas
     return TRAB.itens.filter(i => i.t !== 'Auditoria' && (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && (!ANO_AUD || anoPl(i) === ANO_AUD) && rec(i) && (!so || !auditada(kIt(i)) || donoDe(kIt(i), 'aud')));
-  return TRAB.itens.filter(i => (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && (!so || !rec(i) || donoDe(kIt(i), 'coleta')));
+  return TRAB.itens.filter(i => !i.ex && (!mk || i.m + '~' + i.t === mk) && (!fz || i.p === fz) && (!so || !rec(i) || donoDe(kIt(i), 'coleta')));   // equipe externa: só auditoria
 }
 function situacaoEquipe(e, data) {
   const col = (DIST.equipes || {})[e] || [], aud = (DIST.auditoria || {})[e] || [];
@@ -1175,7 +1290,7 @@ async function carregarNuvemAdm() {
   const [pg, cfg] = await Promise.all([FBA.db.collection('programacao').get(), FBA.db.collection('config').doc('geral').get()]);
   if (pg.empty) { msg('Banco de dados conectado. Clique em Publicar para gravar a programação nele pela primeira vez.', true); alterado = TRAB.itens.length > 0; desenhar(); return; }
   const itens = [], lotes = []; let atual = '';
-  pg.forEach(d => { const x = d.data(); (x.itens || []).forEach(i => itens.push(i)); (x.lotes || []).forEach(l => lotes.push(l)); if ((x.atualizado || '') > atual) atual = x.atualizado; });
+  pg.forEach(d => { const x = d.data(); (x.itens || []).concat(x.ext || []).forEach(i => itens.push(i)); (x.lotes || []).forEach(l => lotes.push(l)); if ((x.atualizado || '') > atual) atual = x.atualizado; });
   const email = cfg.exists ? (cfg.data().email || '') : '';
   PUB = { atualizado: atual, itens, lotes, email, recebidas: TRAB.recebidas };
   TRAB.itens = itens.slice(); TRAB.lotes = lotes.slice(); $('#emailEq').value = email; alterado = false;
@@ -1187,7 +1302,7 @@ function ouvirStatus() {
     snap.forEach(d => { const x = d.data(); (x.st === 'F' ? fin : abertas).push(Object.assign({ id: d.id }, x)); });
     // a mesma parcela medida por dois celulares: fica a finalização mais recente
     const porChave = new Map(); fin.forEach(x => { const k = x.c + '|' + x.n + '|' + x.t, o = porChave.get(k); if (!o || (x.df || '') > (o.df || '')) porChave.set(k, x); });
-    TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, o: x.o || null, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '' }));
+    TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, o: x.o || null, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '', ex: x.ex || '' }));
     EMCOLETA = abertas.length; ABERTAS = abertas;
     if (abaAtual === 'dist') desenharDist();
     if (abaAtual === 'ini') desenharResumo();
@@ -1206,7 +1321,7 @@ async function publicarNuvem() {
     const ids = new Set();
     for (const [k, l] of Object.entries(g)) {
       const [m, t] = k.split('|'), id = `${m}_${t}`; ids.add(id);
-      b.set(FBA.db.collection('programacao').doc(id), { m, t, itens: l, lotes: (TRAB.lotes || []).filter(x => x.m === m && x.t === t), atualizado: marca });
+      b.set(FBA.db.collection('programacao').doc(id), { m, t, itens: l.filter(i => !i.ex), ext: l.filter(i => i.ex), lotes: (TRAB.lotes || []).filter(x => x.m === m && x.t === t), atualizado: marca });
     }
     atuais.forEach(d => { if (!ids.has(d.id)) b.delete(d.ref); });
     b.set(FBA.db.collection('config').doc('geral'), { email: $('#emailEq').value.trim(), atualizado: marca });
@@ -1261,14 +1376,14 @@ $('#nvXls').onclick = async () => {
     if (tp === 'IPC') {
       const pid = $('#nvFz').value; if (!pid) { $('#nvMsg').innerHTML = '<div class="msg err">Escolha a fazenda.</div>'; return; }
       const q = await FBA.db.collection('coletas').where('projId', '==', pid).get();
-      const ds = []; q.forEach(d => { const x = d.data(); if (x.tipo === 'IPC') ds.push(x); });
+      const ds = []; q.forEach(d => { const x = d.data(); if (x.tipo === 'IPC' && !x.ex) ds.push(x); });
       ps = maisRecente(ds);
       arq = `${hj}_UA_IPC_${nomeFaz(ps[0] ? ps[0].projNome : pid)}.xlsx`;
     } else {
       const de = $('#nvDe').value, ate = $('#nvAte').value;
       if (!de || !ate || de > ate) { $('#nvMsg').innerHTML = '<div class="msg err">Confira as datas do período.</div>'; return; }
       const q = await FBA.db.collection('coletas').where('tipo', '==', tp).get();
-      const ds = []; q.forEach(d => { const x = d.data(), dia = (x.dtFim || '').slice(0, 10); if (x.status === 'F' && dia >= de && dia <= ate) ds.push(x); });
+      const ds = []; q.forEach(d => { const x = d.data(), dia = (x.dtFim || '').slice(0, 10); if (x.status === 'F' && !x.ex && dia >= de && dia <= ate) ds.push(x); });
       ps = maisRecente(ds);
       arq = `${de.replace(/-/g, '')}_a_${ate.replace(/-/g, '')}_UA_${tp}.xlsx`;
     }
@@ -1516,7 +1631,7 @@ async function carregarInv(f) {
     const [pg, st, cf] = await Promise.all([FBA.db.collection(colInv('programacao')).get(), FBA.db.collection(colInv('status')).get(), FBA.db.collection(colInv('config')).get()]);
     // auditorias programadas na Distribuição do dia: 'talhão|parcela|tipo original' → { dia, equipe }
     INV.audProg = new Map(); cf.forEach(d => { if (!d.id.startsWith('dist_')) return; const x = d.data(); Object.entries(x.auditoria || {}).forEach(([e, ks]) => (ks || []).forEach(k => { const o = INV.audProg.get(k); if (!o || x.data > o.dia) INV.audProg.set(k, { dia: x.data || d.id.slice(5), e }); })); });
-    const itens = []; pg.forEach(d => (d.data().itens || []).forEach(i => itens.push(i)));
+    const itens = []; pg.forEach(d => { const x = d.data(); (x.itens || []).concat(x.ext || []).forEach(i => itens.push(i)); });
     const fin = new Map(); st.forEach(d => { const x = d.data(); if (x.st !== 'F') return; const k = x.c + '|' + x.n + '|' + x.t, o = fin.get(k); if (!o || (x.df || '') > (o.df || '')) fin.set(k, x); });
     // auditorias recebidas: 'talhão|parcela|tipo original'
     INV.audRec = new Map(); fin.forEach(x => { if (x.t === 'Auditoria') INV.audRec.set(x.c + '|' + x.n + '|' + (x.o || 'IPC'), x); });
@@ -1525,7 +1640,8 @@ async function carregarInv(f) {
   } catch (e) { INV.carregando = false; $('#iAviso').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   desenharInv();
 }
-const invItens = () => (INV.prog || []).filter(i => i.t === invTipo && (!$('#iMes').value || i.m === $('#iMes').value));
+const exOk = x => { const v = $('#iEx') ? $('#iEx').value : ''; return !v || (v === 'P' ? !x.ex : x.ex === v); };
+const invItens = () => (INV.prog || []).filter(i => i.t === invTipo && (!$('#iMes').value || i.m === $('#iMes').value) && exOk(i));
 const invRecebida = i => INV.rec && INV.rec.get(i.c + '|' + i.n + '|' + i.t);
 function desenharInv() {
   if (!INV.prog) return;
@@ -1538,21 +1654,21 @@ function desenharInv() {
   sf.innerHTML = '<option value="">Todas</option>' + [...fzs].sort((a, b) => String(a[1]).localeCompare(b[1])).map(([p, n]) => `<option value="${esc(p)}">${esc(n)}</option>`).join(''); sf.value = fzs.has(vf) ? vf : '';
   const l = its.filter(i => !sf.value || i.p === sf.value), hj = dIso(new Date());
   const rec = l.filter(invRecebida), venc = l.filter(i => !invRecebida(i) && i.dx && i.dx < hj);
-  const progK = new Set(INV.prog.map(i => i.c + '|' + i.n + '|' + i.t)), fora = [...INV.rec.values()].filter(x => x.t === invTipo && !progK.has(x.c + '|' + x.n + '|' + x.t) && (!sf.value || x.p === sf.value) && (!sm.value || (x.m ? x.m === sm.value : (x.d || '').slice(0, 7) === sm.value)));
+  const progK = new Set(INV.prog.map(i => i.c + '|' + i.n + '|' + i.t)), fora = [...INV.rec.values()].filter(x => x.t === invTipo && exOk(x) && !progK.has(x.c + '|' + x.n + '|' + x.t) && (!sf.value || x.p === sf.value) && (!sm.value || (x.m ? x.m === sm.value : (x.d || '').slice(0, 7) === sm.value)));
   $('#iKpis').innerHTML = [['Programadas', l.length, invTipo === 'IPC' ? `${fzs.size} bloco(s)/fazenda(s)` : (sm.value ? nomeMes(sm.value) : 'todos os meses')], ['Entregues', rec.length, pct(rec.length, l.length)], ['Pendentes', l.length - rec.length, pct(l.length - rec.length, l.length)], ['Vencidas', venc.length, 'passaram da data máxima'], ['Fora da programação', fora.length, 'medidas sem estar programadas']]
     .map(([n, v, s], k) => `<div class="kpi"><b style="${k === 3 && v ? 'color:var(--warn)' : k === 1 ? 'color:var(--ok)' : ''}">${v}</b><span>${n} · ${esc(s)}</span></div>`).join('');
   // por fazenda
   const metaAud = (() => { const v = parseFloat(localStorage.getItem(invTipo === 'IPC' ? 'metaIpc' : 'metaIfc')); return isFinite(v) && v >= 0 ? v : 5; })();
-  const pf = {}; l.forEach(i => { const o = pf[i.p] = pf[i.p] || { p: i.p, f: i.f, n: 0, r: 0, v: 0, ult: '', dx: '', aP: 0, aR: 0, aPend: [] }; o.n++;
+  const pf = {}; l.forEach(i => { const o = pf[i.p] = pf[i.p] || { p: i.p, f: i.f, n: 0, r: 0, v: 0, ult: '', dx: '', aP: 0, aR: 0, aPend: [], ex: new Set() }; o.n++; if (i.ex) o.ex.add(i.ex);
     const k = i.c + '|' + i.n + '|' + i.t, ap = INV.audProg.get(k), ar = INV.audRec.get(k); if (ar) o.aR++; else if (ap) { o.aP++; o.aPend.push(`P${i.n} ${i.c} (${ap.e}, ${dBr(ap.dia)})`); } const r = invRecebida(i); if (r) { o.r++; if ((r.df || '') > o.ult) o.ult = r.df || ''; } else if (i.dx && i.dx < hj) o.v++; if (i.dx && (!o.dx || i.dx < o.dx)) o.dx = i.dx; });
   // situação da auditoria do bloco: meta = % configurada em Produtividade sobre as programadas
   const audSit = o => { const meta = Math.max(1, Math.ceil(o.n * metaAud / 100)); o.meta = meta;
-    if (o.aR >= meta) return `<span class="tag" style="background:#e3f3e8;color:#1f7a3f">OK · ${o.aR}/${meta}</span><br><small class="mut">pode atualizar o IPC</small>`;
+    if (o.aR >= meta) return `<span class="tag" style="background:#e3f3e8;color:#1f7a3f">OK · ${o.aR}/${meta}</span><br><small class="mut">${invTipo === 'IPC' ? 'pode atualizar o IPC' : 'meta atingida'}</small>`;
     if (o.aP) return `<span class="tag novo" title="${esc(o.aPend.join('\n'))}">Pendente · ${o.aR}/${meta}</span><br><small class="mut">${o.aP} programada(s) aguardando</small>`;
     return `<span class="tag novo" style="background:#fdecea;color:#b42318">Pendente · ${o.aR}/${meta}</span><br><small class="mut">${o.aR ? 'faltam ' + (meta - o.aR) : 'nenhuma'} — programe em Distribuição do dia</small>`; };
-  const comAud = invTipo === 'IPC';
+  const comAud = true;   // meta de auditoria sobre o total programado (própria + externa)
   $('#iFaz').innerHTML = `<thead><tr><th>Fazenda</th><th class="r">Programadas</th><th class="r">Entregues</th><th>% de entrega</th><th class="r">Pendentes</th><th class="r">Vencidas</th><th>Data máxima</th><th>Última entrega</th>${comAud ? '<th>Auditoria do bloco</th>' : ''}</tr></thead><tbody>` +
-    Object.values(pf).sort((a, b) => a.r / a.n - b.r / b.n || String(a.f).localeCompare(b.f)).map(o => `<tr data-ifz="${esc(o.p)}" style="cursor:pointer"><td>${esc(o.f)} <span class="mut">${esc(o.p)}</span></td><td class="r">${o.n}</td><td class="r">${o.r}</td><td>${barra(o.r, o.n)} ${pct(o.r, o.n)}</td><td class="r">${o.n - o.r}</td><td class="r" style="${o.v ? 'color:var(--warn);font-weight:800' : ''}">${o.v || '–'}</td><td>${o.dx ? dBr(o.dx) : '–'}</td><td>${o.ult ? dBr(o.ult.slice(0, 10)) : '–'}</td>${comAud ? `<td>${audSit(o)}</td>` : ''}</tr>`).join('') + '</tbody>';
+    Object.values(pf).sort((a, b) => a.r / a.n - b.r / b.n || String(a.f).localeCompare(b.f)).map(o => `<tr data-ifz="${esc(o.p)}" style="cursor:pointer"><td>${esc(o.f)} <span class="mut">${esc(o.p)}</span>${[...o.ex].map(e => ` <span class="tag" style="background:#fff1e0;color:#9a4d00">${esc(e)}</span>`).join('')}</td><td class="r">${o.n}</td><td class="r">${o.r}</td><td>${barra(o.r, o.n)} ${pct(o.r, o.n)}</td><td class="r">${o.n - o.r}</td><td class="r" style="${o.v ? 'color:var(--warn);font-weight:800' : ''}">${o.v || '–'}</td><td>${o.dx ? dBr(o.dx) : '–'}</td><td>${o.ult ? dBr(o.ult.slice(0, 10)) : '–'}</td>${comAud ? `<td>${audSit(o)}</td>` : ''}</tr>`).join('') + '</tbody>';
   if (comAud) { const bl = Object.values(pf), ok = bl.filter(o => o.aR >= o.meta).length; $('#iKpis').insertAdjacentHTML('beforeend', `<div class="kpi"><b style="color:${ok === bl.length ? 'var(--ok)' : '#8e24aa'}">${ok}/${bl.length}</b><span>Blocos com auditoria OK · meta ${metaAud}% por fazenda</span></div>`); }
   // entregas acumuladas por dia
   const dias = {}; rec.forEach(i => { const d = (invRecebida(i).df || invRecebida(i).d || '').slice(0, 10); if (d) dias[d] = (dias[d] || 0) + 1; });
@@ -1581,7 +1697,7 @@ async function carregarArvInv() {
   } catch (e) { $('#iArvInfo').innerHTML = `<div class="msg err">${esc(e.message)}${INV.fonte === 'real' ? ' (as coletas reais só abrem com o seu e-mail de administração)' : ''}</div>`; }
 }
 const progInv = x => (INV.prog || []).some(i => i.c === x.chave && String(i.n) === String(x.nm) && i.t === x.tipo);
-const coletasInv = () => (INV.col[chColInv()] || []).filter(x => (!$('#iFz').value || x.projId === $('#iFz').value) && (!$('#iSoProg') || !$('#iSoProg').checked || progInv(x)));
+const coletasInv = () => (INV.col[chColInv()] || []).filter(x => exOk(x) && (!$('#iFz').value || x.projId === $('#iFz').value) && (!$('#iSoProg') || !$('#iSoProg').checked || progInv(x)));
 // árvores com DAP e altura (sem falhas e quebradas)
 function arvoresInv() {
   const l = [];
@@ -1664,7 +1780,7 @@ function desenharDisp() {
   $('#iDispLeg').innerHTML = grupos.map(g => `<span><i style="background:${cG(g)}"></i>${esc(cor === 'faz' ? (NOMEFZ.get(g) || g) : g)}</span>`).join('') + '<span>● normal · ▲ dominante</span>';
 }
 $('#iTipos').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; invTipo = b.dataset.t; $('#iMes').value = ''; $('#iFz').value = ''; invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); };
-['#iMes', '#iFz'].forEach(s => $(s).addEventListener('change', () => { invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); }));
+['#iMes', '#iFz', '#iEx'].forEach(s => $(s).addEventListener('change', () => { invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); }));
 $('#iCor').onchange = desenharDisp;
 $('#iHD').addEventListener('click', e => { if (e.target.closest('#iHDlimpa')) { INV.destHD = null; desenharDisp(); return; } const r = e.target.closest('[data-hd]'); if (r) { INV.destHD = INV.destHD === r.dataset.hd ? null : r.dataset.hd; desenharDisp(); $('#iDisp').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
 $('#iDisp').addEventListener('mousemove', e => {

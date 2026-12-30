@@ -338,7 +338,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 34</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 35</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -575,7 +575,7 @@ let MH = { chave: '', l: [] };
 const minhasHoje = () => {
   const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !S.params.equipe) return [];
   const ch = PROG.hash + '|' + S.params.equipe + '|' + hoje(); if (MH.chave === ch) return MH.l;
-  const achar = k => { const [c, n, t] = k.split('|'); return PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t); };
+  const achar = k => { const [c, n, t] = k.split('|'); return PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t) || (d.ext && d.ext[k]) || null; };   // ext: parcela de equipe externa (só para auditoria)
   const col = ((d.equipes || {})[S.params.equipe] || []).map(achar).filter(Boolean);
   const aud = ((d.auditoria || {})[S.params.equipe] || []).map(achar).filter(Boolean).map(it => Object.assign({}, it, { t: 'Auditoria', orig: it.t, aud: true }));
   MH = { chave: ch, l: col.concat(aud) }; return MH.l;
