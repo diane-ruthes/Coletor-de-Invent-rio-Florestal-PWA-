@@ -203,6 +203,10 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <input type="file" id="arqX" accept=".xlsx,.xls" multiple hidden>
     <div id="lidoX"></div>
   </div>
+  <div class="card"><h2>Arquivos importados</h2>
+    <p class="mut" style="margin-top:0">Excluir tira do banco as parcelas que vieram daquele arquivo (e as árvores, no caso de equipe externa). As medições feitas pelos celulares não são afetadas.</p>
+    <div id="impLista" class="mut">Entre com seu e-mail para ver os arquivos importados.</div>
+  </div>
   <div class="card" id="cNuvem" hidden><h2>Recebimento automático (banco de dados)</h2>
     <p id="nvInfo" style="margin-top:0"></p>
     <label class="f">Tipo de inventário<select id="nvTp"><option>IFC</option><option>IPC</option><option>IFQ6</option><option>IFQ12</option><option>Auditoria</option></select></label>
@@ -608,7 +612,38 @@ function mostrar(pg) {
 $('#side').onclick = e => { const b = e.target.closest('[data-pg]'); if (b) mostrar(b.dataset.pg); };
 window.addEventListener('hashchange', () => mostrar(Object.keys(PAGINAS).find(k => PAGINAS[k] === location.hash.slice(1))));
 $('#pubTop').onclick = () => { mostrar('prog'); $('#pub').click(); };
+// arquivos importados (status gravados pelo escritório): agrupa por arquivo e origem
+let IMPS = null;
+async function listarImportados() {
+  const el = $('#impLista'); if (!el || !FBA || !FBA.adm) return;
+  el.innerHTML = 'Carregando…';
+  try {
+    const s = await FBA.db.collection('status').get(), g = new Map();
+    s.forEach(d => { const x = d.data(), ext = d.id.endsWith('_ext'), esc_ = d.id.endsWith('_escritorio'); if (!ext && !esc_) return;
+      const k = (ext ? 'ext' : 'ret') + '|' + (x.a || 'sem nome'), o = g.get(k) || { k, ext, arq: x.a || 'sem nome', ex: x.ex || '', ids: [], dia: '', tal: new Set() };
+      o.ids.push(d.id); o.tal.add(x.c); if ((x.r || '') > o.dia) o.dia = x.r || ''; g.set(k, o); });
+    IMPS = [...g.values()].sort((a, b) => b.dia.localeCompare(a.dia));
+    el.innerHTML = IMPS.length ? `<div class="tbl" style="overflow:auto"><table><thead><tr><th>Arquivo</th><th>Tipo</th><th class="r">Parcelas</th><th class="r">Talhões</th><th>Importado em</th><th></th></tr></thead><tbody>${IMPS.map((o, i) => `<tr><td>${esc(o.arq)}</td><td>${o.ext ? `Equipe externa (${esc(o.ex || 'externa')}) · com árvores` : 'Retorno (só marca recebida)'}</td><td class="r">${o.ids.length}</td><td class="r">${o.tal.size}</td><td>${o.dia ? dBr(o.dia) : '–'}</td><td><button class="btn" data-impdel="${i}" style="color:#b42318">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : 'Nenhum arquivo importado.';
+  } catch (e) { el.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+$('#impLista').addEventListener('click', async e => {
+  const b = e.target.closest('[data-impdel]'); if (!b || !IMPS) return; const o = IMPS[+b.dataset.impdel];
+  if (!confirm(`Excluir as ${o.ids.length} parcelas importadas do arquivo "${o.arq}"${o.ext ? ' e as árvores delas' : ''}? Isso não pode ser desfeito.`)) return;
+  b.disabled = true; b.textContent = 'Excluindo…';
+  try {
+    for (let i = 0; i < o.ids.length; i += 200) {
+      const bt = FBA.db.batch();
+      o.ids.slice(i, i + 200).forEach(id => { bt.delete(FBA.db.collection('status').doc(id)); if (o.ext) bt.delete(FBA.db.collection('coletas').doc(id)); });
+      await bt.commit();
+    }
+    const fora = new Set(o.ids); TRAB.recebidas = TRAB.recebidas.filter(r => !fora.has(`${r.c}_${r.n}_${r.t}_${o.ext ? 'ext' : 'escritorio'}`.replace(/[\/\s]/g, '-')) || r.a === 'app' || String(r.a).startsWith('app'));
+    INV.prog = null; AUDS = null; desenhar(); desenharRet();
+    $('#impLista').insertAdjacentHTML('afterbegin', `<div class="msg ok">${o.ids.length} parcelas do arquivo "${esc(o.arq)}" excluídas.</div>`);
+    setTimeout(listarImportados, 1500);
+  } catch (er) { b.disabled = false; b.textContent = 'Excluir'; alert('Não excluiu: ' + er.message); }
+});
 function desenharRet() {
+  if (!IMPS) listarImportados();
   const rs = TRAB.recebidas.slice().sort((x, y) => (y.r || '').localeCompare(x.r || '') || (y.df || '').localeCompare(x.df || ''));
   $('#retN').textContent = rs.length ? `(${rs.length})` : '';
   $('#retTab').innerHTML = rs.length ? `<thead><tr><th>Equipe</th><th>Tipo</th><th>Fazenda</th><th>Talhão</th><th class="r">Parcela</th><th>Finalizada</th><th>Arquivo</th></tr></thead><tbody>${rs.slice(0, 300).map(r => `<tr><td>${esc(r.e || '—')}</td><td>${tagTipo(r.t)}</td><td>${esc(r.f || r.p)}</td><td>${esc(r.c)}</td><td class="r">${esc(r.n)}</td><td>${dBr((r.df || r.d || '').slice(0, 10))}</td><td class="mut">${esc(r.a || '')}</td></tr>`).join('')}</tbody>` : '<tr><td>Nenhum retorno importado ainda.</td></tr>';
@@ -903,6 +938,7 @@ async function lerExternas(files) {
     Importar o mesmo arquivo de novo só atualiza as parcelas, não duplica.<br><span class="mut">Dados lidos de: ${esc(abas.join(' · '))}</span></div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 8).map(esc).join('<br>')}</div>` : '') +
     (ps.length - noProg ? `<details style="margin-top:8px"><summary class="mut">Parcelas fora da programação</summary><p class="mut" style="font-size:13px">${esc(Object.entries(ps.filter(p => !p.prog).reduce((o, p) => { (o[p.chave] = o[p.chave] || []).push(p.nm); return o; }, {})).map(([c, ns]) => `${c}: P ${ns.sort((a, b) => a - b).join(', ')}`).join(' · '))}</p></details>` : '');
   INV.prog = null; AUDS = null;   // recarrega Entrega de Inventários e Auditorias
+  listarImportados();
 }
 const dropX = $('#dropX');
 dropX.onclick = () => $('#arqX').click();
@@ -1340,7 +1376,7 @@ async function salvarImportadosNuvem(lst) {
       lst.slice(i, i + 400).forEach(r => { const it = TRAB.itens.find(x => x.c === r.c && x.n === r.n && x.t === r.t); b.set(FBA.db.collection('status').doc(`${r.c}_${r.n}_${r.t}_escritorio`.replace(/[\/\s]/g, '-')), Object.assign({}, r, { uid: 'escritorio', st: 'F', m: it ? it.m : null, ts: firebase.firestore.FieldValue.serverTimestamp() })); });
       await b.commit();
     }
-    $('#lidoR').insertAdjacentHTML('beforeend', '<div class="msg ok">Gravado no banco de dados ✓ (os celulares já passam a ver essas parcelas como medidas).</div>');
+    listarImportados(); $('#lidoR').insertAdjacentHTML('beforeend', '<div class="msg ok">Gravado no banco de dados ✓ (os celulares já passam a ver essas parcelas como medidas).</div>');
   } catch (e) { $('#lidoR').insertAdjacentHTML('beforeend', `<div class="msg err">Não gravou no banco: ${esc(e.message)}</div>`); }
 }
 // Excel no modelo da planilha de inventário, a partir das coletas do banco
