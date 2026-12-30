@@ -794,7 +794,7 @@ async function lerRetornos(files) {
         if (!l.length) continue;
         const cab = l[0].map(norm), ix = k => cab.indexOf(k);
         const iC = ix('cdtalhao'), iN = ix('nmparcela'), iT = ix('dctipoparcela'), iE = ix('cdequipe'), iF = ix('cdfazenda'), iD = ix('dtfinal'), iDi = ix('dtinicial'), iH = ix('nmaltura'), iFi = ix('nmfila'), iCv = ix('nmcova'), iC1 = ix('cd01');
-        if (iC < 0 || iN < 0) { avisos.push(`${f.name} / ${n}: não tem as colunas CD_TALHAO e NM_PARCELA.`); continue; }
+        if (iC < 0 || iN < 0) { if (n === wb.SheetNames[wb.SheetNames.length - 1] && !wb.SheetNames.some(m => { const c0 = (XLSX.utils.sheet_to_json(wb.Sheets[m], { header: 1, raw: true, defval: null })[0] || []).map(norm); return c0.includes('cdtalhao') && c0.includes('nmparcela'); })) avisos.push(`${f.name}: nenhuma aba com as colunas CD_TALHAO e NM_PARCELA.`); continue; }   // abas de resumo são ignoradas
         for (const r of l.slice(1)) {
           if (r[iC] == null || r[iN] == null) continue;
           const c = String(r[iC]).trim(), nn = +r[iN];
@@ -826,7 +826,7 @@ async function lerRetornos(files) {
 const TIPOS_INV = ['IPC', 'IFC', 'IFQ6', 'IFQ12'];
 const numX = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
 function lerExternasWb(wb, nomeArq, ex, tipoPad, zona) {
-  const parc = new Map(), avisos = [];
+  const parc = new Map(), avisos = [], lidas = [], ignoradas = [];
   for (const n of wb.SheetNames) {
     const l = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
     if (l.length < 2) continue;
@@ -834,7 +834,8 @@ function lerExternasWb(wb, nomeArq, ex, tipoPad, zona) {
     const I = { c: ix('cdtalhao'), n: ix('nmparcela'), fz: ix('cdfazenda'), pj: ix('cdprojeto'), fs: ix('faseid'), t: ix('dctipoparcela'), fo: ix('dcformaparcela'), ar: ix('nmareaparcela'), lg: ix('nmlargparcela'), cp: ix('nmcompparcela'), dl: ix('nmdeclarparcela'),
       di: ix('dtinicial'), df: ix('dtfinal'), e: ix('cdequipe'), la: ix('nmlatitude'), lo: ix('nmlongitude'), al: ix('nmaltitude'), mg: ix('dcmatgen'), ma: ix('dcmaterial'), ob: ix('txobservacao'),
       fi: ix('nmfila'), cv: ix('nmcova'), fu: ix('nmfuste'), cap: ix('nmcapdap1'), dap: ix('nmdap'), h: ix('nmaltura'), c1: ix('cd01'), c2: ix('cd02'), c3: ix('cd03'), nota: ix('nmnota') };
-    if (I.c < 0 || I.n < 0 || I.cv < 0) { if (l[0].some(v => v != null)) avisos.push(`${nomeArq} / ${n}: sem as colunas CD_TALHAO, NM_PARCELA e NM_COVA; aba ignorada.`); continue; }
+    if (I.c < 0 || I.n < 0 || I.cv < 0) { ignoradas.push(n); continue; }   // abas de resumo / tabela dinâmica
+    lidas.push(n);
     const g = (r, k) => I[k] >= 0 ? r[I[k]] : null, txt = (r, k) => { const v = g(r, k); return v == null ? '' : String(v).replace(/\u00a0/g, ' ').trim(); };
     for (const r of l.slice(1)) {
       if (r[I.c] == null || r[I.n] == null) continue;
@@ -869,16 +870,17 @@ function lerExternasWb(wb, nomeArq, ex, tipoPad, zona) {
       p._cv.add(ck); p.covas.push(cova);
     }
   }
-  return { parc: [...parc.values()], avisos };
+  if (!lidas.length) avisos.push(`${nomeArq}: nenhuma aba com as colunas CD_TALHAO, NM_PARCELA e NM_COVA (abas: ${wb.SheetNames.join(', ')}).`);
+  return { parc: [...parc.values()], avisos, abas: lidas.map(a => `${nomeArq} → aba "${a}"`) };
 }
 async function lerExternas(files) {
   const ex = $('#exNome').value, tipoPad = $('#exTipo').value, zona = +$('#fuso').value, out = $('#lidoX');
   if (!FBA || !FBA.adm) { out.innerHTML = '<div class="msg err">Entre com seu e-mail (botão "Entrar" no topo) para gravar as coletas no banco.</div>'; return; }
   out.innerHTML = '<div class="msg ok">Lendo…</div>';
   await Promise.resolve(carregarPlantio()).catch(() => {});
-  let ps = [], avisos = [];
+  let ps = [], avisos = [], abas = [];
   for (const f of files) {
-    try { const r = lerExternasWb(XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }), f.name, ex, tipoPad, zona); ps = ps.concat(r.parc); avisos = avisos.concat(r.avisos); }
+    try { const r = lerExternasWb(XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false }), f.name, ex, tipoPad, zona); ps = ps.concat(r.parc); avisos = avisos.concat(r.avisos); abas = abas.concat(r.abas); }
     catch (e) { avisos.push(`${f.name}: ${e.message}`); }
   }
   if (!ps.length) { out.innerHTML = `<div class="msg err">Nenhuma parcela lida.${avisos.length ? '<br>' + avisos.map(esc).join('<br>') : ''}</div>`; return; }
@@ -898,7 +900,7 @@ async function lerExternas(files) {
   const noProg = ps.filter(p => p.prog).length, eqs = [...new Set(ps.map(p => p.equipe).filter(Boolean))];
   out.innerHTML = `<div class="msg ok"><b>${ps.length}</b> parcelas da ${esc(ex)} gravadas no banco (${ps.reduce((a, p) => a + p.covas.length, 0)} árvores, ${new Set(ps.map(p => p.chave)).size} talhões, ${eqs.length} equipe(s)).<br>
     ${noProg} estão na programação · <b>${ps.length - noProg}</b> fora da programação${semCoord ? ` · ${semCoord} sem coordenada` : ''}${rep ? ` · ${rep} linha(s) repetida(s) ignorada(s)` : ''}.
-    Importar o mesmo arquivo de novo só atualiza as parcelas, não duplica.</div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 8).map(esc).join('<br>')}</div>` : '') +
+    Importar o mesmo arquivo de novo só atualiza as parcelas, não duplica.<br><span class="mut">Dados lidos de: ${esc(abas.join(' · '))}</span></div>` + (avisos.length ? `<div class="msg err">${avisos.slice(0, 8).map(esc).join('<br>')}</div>` : '') +
     (ps.length - noProg ? `<details style="margin-top:8px"><summary class="mut">Parcelas fora da programação</summary><p class="mut" style="font-size:13px">${esc(Object.entries(ps.filter(p => !p.prog).reduce((o, p) => { (o[p.chave] = o[p.chave] || []).push(p.nm); return o; }, {})).map(([c, ns]) => `${c}: P ${ns.sort((a, b) => a - b).join(', ')}`).join(' · '))}</p></details>` : '');
   INV.prog = null; AUDS = null;   // recarrega Entrega de Inventários e Auditorias
 }
