@@ -248,7 +248,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
   <div class="card"><h2>Entrega por fazenda</h2><p class="mut" style="margin-top:0">Clique numa fazenda para filtrar. As com menor % de entrega aparecem primeiro.</p><div class="tbl"><table id="iFaz"></table></div></div>
   <div class="card"><h2>Entregas acumuladas</h2><svg id="iSvg" style="width:100%;height:220px"></svg></div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Relação DAP × altura</h2><label class="f" style="margin:0;width:200px">Cores por<select id="iCor"><option value="mg">Material genético</option><option value="faz">Fazenda</option></select></label></div>
-    <div id="iArvInfo" style="margin:8px 0"></div><label class="mut" style="display:inline-flex;gap:6px;align-items:center;margin:0 0 6px"><input type="checkbox" id="iSoProg"> Só parcelas da programação (sem as fora da programação)</label><div id="iCods" class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0 8px"></div><canvas id="iDisp" style="width:100%;height:360px;display:block"></canvas><div class="leg" id="iDispLeg"></div><p class="mut" id="iDispInfo"></p><div id="iFora"></div></div>
+    <div id="iArvInfo" style="margin:8px 0"></div><label class="mut" style="display:inline-flex;gap:6px;align-items:center;margin:0 0 6px"><input type="checkbox" id="iSoProg"> Só parcelas da programação (sem as fora da programação)</label><div id="iCods" class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0 8px"></div><div style="position:relative"><canvas id="iDisp" style="width:100%;height:360px;display:block;cursor:crosshair"></canvas><div id="iTip" hidden style="position:absolute;pointer-events:none;background:#123d2a;color:#fff;font-size:12px;line-height:1.45;padding:6px 9px;border-radius:6px;white-space:nowrap;z-index:3"></div></div><div class="leg" id="iDispLeg"></div><p class="mut" id="iDispInfo"></p><div id="iHD"></div><div id="iFora"></div></div>
   <div class="card"><h2>Parcelas recebidas</h2><button class="btn pri" id="iXls">Baixar Excel das parcelas recebidas</button> <span class="mut" id="iXlsInfo"></span><p class="mut">Modelo de 33 colunas (Planilha1), com o filtro de inventário, mês e fazenda acima.</p></div>
   <div class="card" id="iCub" hidden><h2>Distribuição de cubagem (IPC)</h2>
     <p class="mut" style="margin-top:0">Mesmas regras do script: 6 árvores por classe de DAP, no máximo 4 por classe DAP × altura, talhão com pelo menos 10 árvores (D/N) na classe, até 3 talhões por classe.</p>
@@ -1588,9 +1588,38 @@ function arvoresInv() {
   coletasInv().forEach(x => (x.covas || []).forEach(c => {
     const dap = c.dap != null ? c.dap : c.cap != null ? c.cap / Math.PI : null, cods = [c.c1, c.c2, c.c3].filter(Boolean);
     if (!(dap > 0) || !(c.h > 0) || cods.includes('F')) return;   // quebradas entram aqui; a distribuição de cubagem as exclui
-    l.push({ faz: x.projId, tal: x.chave, parc: x.nm, fila: c.f, cova: c.c, fuste: c.u, cod: c.c1 && c.c1 !== 'N' ? c.c1 : (cods.includes('D') ? 'D' : 'N'), dap, cap: c.cap, ht: c.h, estrato: x.matgen || MATGEN.get(x.chave) || '', idade: idadeDe(x.chave), lat: x.lat, lon: x.lon });
+    l.push({ faz: x.projId, tal: x.chave, parc: x.nm, fila: c.f, cova: c.c, fuste: c.u, cod: c.c1 && c.c1 !== 'N' ? c.c1 : (cods.includes('D') ? 'D' : 'N'), dap, cap: c.cap, ht: c.h, estrato: x.matgen || MATGEN.get(x.chave) || '', idade: idadeDe(x.chave), lat: x.lat, lon: x.lon, equipe: x.equipe || '', dt: (x.dtFim || x.dtIni || '').slice(0, 10), fazNome: x.projNome || '' });
   }));
   return l;
+}
+// ---------- consistência altura × DAP por parcela ----------
+// Modelo de Curtis por material genético: ln(H) = b0 + b1 / DAP (sem quebradas). Desvio da parcela = altura observada / esperada − 1.
+function ajustarCurtis(l) {
+  const xs = l.map(t => 1 / t.dap), ys = l.map(t => Math.log(t.ht)), n = l.length, mx = xs.reduce((s, x) => s + x, 0) / n, my = ys.reduce((s, y) => s + y, 0) / n;
+  let sxy = 0, sxx = 0; xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; });
+  const b1 = sxx ? sxy / sxx : 0, b0 = my - b1 * mx; return { b0, b1, h: d => Math.exp(b0 + b1 / d) };
+}
+function analisarHD(todas) {
+  const l = todas.filter(t => t.cod !== 'Q'), porE = {}, mods = {};
+  l.forEach(t => (porE[t.estrato || '—'] = porE[t.estrato || '—'] || []).push(t));
+  Object.entries(porE).forEach(([e, ts]) => { if (ts.length >= 15) mods[e] = ajustarCurtis(ts); });
+  const pp = {};
+  l.forEach(t => { const m = mods[t.estrato || '—']; if (!m) return; const k = t.tal + '|' + t.parc, o = pp[k] = pp[k] || { k, tal: t.tal, parc: t.parc, faz: t.faz, fazNome: t.fazNome, estrato: t.estrato || '—', idade: t.idade, equipe: t.equipe, dt: t.dt, n: 0, sr: 0, sh: 0, se: 0, sd: 0 };
+    const he = m.h(t.dap); o.n++; o.sr += t.ht / he - 1; o.sh += t.ht; o.se += he; o.sd += t.dap; });
+  const ps = Object.values(pp).filter(o => o.n >= 3); ps.forEach(o => { o.r = o.sr / o.n; o.hMed = o.sh / o.n; o.hEsp = o.se / o.n; o.dMed = o.sd / o.n; });
+  const med = v => { const s = v.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const ref = {}; Object.keys(mods).forEach(e => { const r = ps.filter(o => o.estrato === e).map(o => o.r); if (!r.length) return; const md = med(r); ref[e] = { md, mad: 1.4826 * med(r.map(x => Math.abs(x - md))), idade: med(ps.filter(o => o.estrato === e && o.idade != null).map(o => o.idade).concat([NaN]).filter(isFinite)) }; });
+  ps.forEach(o => { const f = ref[o.estrato]; o.dev = o.r - f.md; o.atip = Math.abs(o.dev) > Math.max(3 * f.mad, 0.08); });
+  // indício pelo talhão: todas as parcelas do talhão desviam para o mesmo lado ou só esta
+  ps.filter(o => o.atip).forEach(o => {
+    const doTal = ps.filter(x => x.tal === o.tal), mesmas = doTal.filter(x => x.atip && Math.sign(x.dev) === Math.sign(o.dev)).length, f = ref[o.estrato];
+    const lado = o.dev < 0 ? 'abaixo' : 'acima', id = o.idade != null && f.idade != null && isFinite(f.idade) ? ` (idade ${fmtC(o.idade, 1)} anos; média do material ${fmtC(f.idade, 1)})` : '';
+    o.tal_n = doTal.length; o.tal_at = mesmas;
+    o.indicio = doTal.length >= 2 && mesmas === doTal.length ? `Talhão inteiro ${lado} do padrão: provável diferença do povoamento (idade, sítio, manejo)${id}.`
+      : doTal.length >= 2 ? `Só esta parcela ${lado} do padrão no talhão (${doTal.length - mesmas} de ${doTal.length} normais): conferir a medição de altura (hipsômetro, distância, leitura) e a localização da parcela.`
+      : `Única parcela do talhão no filtro: comparar com a idade e o sítio do talhão${id}; se forem iguais aos demais, conferir a medição.`;
+  });
+  return { mods, ps: ps.sort((a, b) => Math.abs(b.dev) - Math.abs(a.dev)), atip: ps.filter(o => o.atip) };
 }
 const CORES_INV = ['#1f6b45', '#ff6b00', '#1a73e8', '#8e24aa', '#c62828', '#00897b', '#6d4c41', '#f9a825', '#3949ab', '#d81b60'];
 function desenharDisp() {
@@ -1616,14 +1645,37 @@ function desenharDisp() {
   for (let v = 0, s = passo(dx, 8); v <= dx; v += s) { ctx.beginPath(); ctx.moveTo(X(v), mt); ctx.lineTo(X(v), H - mb); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(v, X(v), H - mb + 14); }
   for (let v = 0, s = passo(hx, 6); v <= hx; v += s) { ctx.beginPath(); ctx.moveTo(ml, Y(v)); ctx.lineTo(W - mr, Y(v)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(v, ml - 5, Y(v) + 4); }
   ctx.textAlign = 'center'; ctx.fillText('DAP (cm)', (ml + W) / 2, H - 4); ctx.save(); ctx.translate(11, (H - mb) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Altura (m)', 0, 0); ctx.restore();
-  ctx.globalAlpha = .65;
-  a.forEach(x => { ctx.fillStyle = cG(cor === 'faz' ? x.faz : x.estrato || '—'); ctx.beginPath(); if (x.cod === 'D') { ctx.moveTo(X(x.dap), Y(x.ht) - 4.5); ctx.lineTo(X(x.dap) + 4, Y(x.ht) + 3); ctx.lineTo(X(x.dap) - 4, Y(x.ht) + 3); } else ctx.arc(X(x.dap), Y(x.ht), 3, 0, 7); ctx.fill(); });
+  const HD = analisarHD(todas), at = new Set(HD.atip.map(o => o.k)), dest = INV.destHD;
+  // curva esperada (Curtis) de cada material genético
+  const eCor = e => CORES_INV[[...new Set(a.map(x => x.estrato || '—'))].sort().indexOf(e) % CORES_INV.length];
+  Object.entries(HD.mods).forEach(([e, m]) => { const ds = a.filter(x => (x.estrato || '—') === e).map(x => x.dap); if (!ds.length) return; const d0 = Math.min(...ds), d1 = Math.max(...ds);
+    ctx.beginPath(); for (let i = 0; i <= 40; i++) { const d = d0 + (d1 - d0) * i / 40; i ? ctx.lineTo(X(d), Y(m.h(d))) : ctx.moveTo(X(d), Y(m.h(d))); } ctx.strokeStyle = cor === 'mg' ? eCor(e) : '#55635a'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1; });
+  ctx.globalAlpha = .65; INV.pts = [];
+  a.forEach(x => { const k = x.tal + '|' + x.parc, px = X(x.dap), py = Y(x.ht); INV.pts.push({ px, py, x });
+    ctx.globalAlpha = dest && dest !== k ? .18 : .65; ctx.fillStyle = cG(cor === 'faz' ? x.faz : x.estrato || '—'); ctx.beginPath();
+    if (x.cod === 'D') { ctx.moveTo(px, py - 4.5); ctx.lineTo(px + 4, py + 3); ctx.lineTo(px - 4, py + 3); } else ctx.arc(px, py, dest === k ? 4.5 : 3, 0, 7); ctx.fill();
+    if (dest === k || (!dest && at.has(k))) { ctx.globalAlpha = 1; ctx.strokeStyle = '#111'; ctx.lineWidth = dest === k ? 2 : 1; ctx.stroke(); ctx.lineWidth = 1; } });
   ctx.globalAlpha = 1;
+  INV.hd = HD;
+  $('#iHD').innerHTML = HD.ps.length ? `<details ${HD.atip.length ? 'open' : ''} style="margin-top:8px"><summary><b>Parcelas com altura fora do padrão: ${HD.atip.length} de ${HD.ps.length}</b> <span class="mut">(contorno preto no gráfico; linha tracejada = altura esperada do material genético)</span></summary>
+    <p class="mut" style="margin:6px 0">Para cada material genético é ajustada a curva ln(H) = b0 + b1/DAP com todas as árvores (sem quebradas). A parcela é marcada quando a altura média dela fica mais de 8% (ou 3 desvios robustos) acima ou abaixo do que as outras parcelas do mesmo material mostram para o mesmo DAP. Clique numa linha para destacar a parcela no gráfico.</p>
+    ${HD.atip.length ? `<div class="tbl"><table><thead><tr><th>Fazenda</th><th>Talhão</th><th class="r">Parcela</th><th>Material</th><th class="r">Idade</th><th class="r">Árvores</th><th class="r">DAP médio</th><th class="r">Altura média</th><th class="r">Esperada</th><th class="r">Desvio</th><th>Equipe</th><th>Data</th><th>Indício</th></tr></thead><tbody>${HD.atip.map(o => `<tr data-hd="${esc(o.k)}" style="cursor:pointer;${INV.destHD === o.k ? 'background:#f1f5ef' : ''}"><td>${esc(o.fazNome || NOMEFZ.get(o.faz) || o.faz)}</td><td>${esc(o.tal)}</td><td class="r">${esc(o.parc)}</td><td>${esc(o.estrato)}</td><td class="r">${o.idade != null ? fmtC(o.idade, 1) : '–'}</td><td class="r">${o.n}</td><td class="r">${fmtC(o.dMed, 1)}</td><td class="r">${fmtC(o.hMed, 1)} m</td><td class="r">${fmtC(o.hEsp, 1)} m</td><td class="r" style="font-weight:800;color:${o.dev < 0 ? '#b42318' : '#1a73e8'}">${o.dev > 0 ? '+' : ''}${fmtC(o.dev * 100, 0)}%</td><td>${esc(o.equipe)}</td><td>${o.dt ? dBr(o.dt) : '–'}</td><td style="min-width:260px">${esc(o.indicio)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ok-t" style="color:var(--ok);font-weight:700">Nenhuma parcela fora do padrão neste filtro.</p>'}
+    ${INV.destHD ? '<button class="btn sm" id="iHDlimpa" style="margin-top:6px">Tirar o destaque</button>' : ''}</details>` : '';
   $('#iDispLeg').innerHTML = grupos.map(g => `<span><i style="background:${cG(g)}"></i>${esc(cor === 'faz' ? (NOMEFZ.get(g) || g) : g)}</span>`).join('') + '<span>● normal · ▲ dominante</span>';
 }
 $('#iTipos').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; invTipo = b.dataset.t; $('#iMes').value = ''; $('#iFz').value = ''; invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); };
 ['#iMes', '#iFz'].forEach(s => $(s).addEventListener('change', () => { invRecom = null; $('#iRecom').innerHTML = ''; desenharInv(); }));
 $('#iCor').onchange = desenharDisp;
+$('#iHD').addEventListener('click', e => { if (e.target.closest('#iHDlimpa')) { INV.destHD = null; desenharDisp(); return; } const r = e.target.closest('[data-hd]'); if (r) { INV.destHD = INV.destHD === r.dataset.hd ? null : r.dataset.hd; desenharDisp(); $('#iDisp').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+$('#iDisp').addEventListener('mousemove', e => {
+  const tip = $('#iTip'), r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let best = null, bd = 64;
+  (INV.pts || []).forEach(p => { const d = (p.px - mx) ** 2 + (p.py - my) ** 2; if (d < bd) { bd = d; best = p; } });
+  if (!best) { tip.hidden = true; return; }
+  const x = best.x, o = (INV.hd && INV.hd.ps.find(q => q.k === x.tal + '|' + x.parc));
+  tip.innerHTML = `<b>${esc(x.tal)} · parcela ${esc(x.parc)}</b><br>Fila ${esc(x.fila)}, cova ${esc(x.cova)}, fuste ${esc(x.fuste)} · ${esc(x.cod === 'N' ? 'normal' : x.cod)}<br>DAP ${fmtC(x.dap, 1)} cm · HT ${fmtC(x.ht, 1)} m${x.idade != null ? ` · ${fmtC(x.idade, 1)} anos` : ''}<br>${esc(x.estrato)}${x.equipe ? ' · ' + esc(x.equipe) : ''}${o ? `<br>Parcela ${o.dev > 0 ? '+' : ''}${fmtC(o.dev * 100, 0)}% do esperado` : ''}`;
+  tip.hidden = false; tip.style.left = Math.min(best.px + 12, r.width - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(best.py - tip.offsetHeight - 8, 0) + 'px';
+});
+$('#iDisp').addEventListener('mouseleave', () => { $('#iTip').hidden = true; });
 $('#iSoProg').onchange = desenharDisp;
 $('#iCods').onclick = e => {
   const b = e.target.closest('[data-cods]'); if (b) { INV.codSel = b.dataset.cods === 'todos' ? null : ['D', 'N']; desenharDisp(); return; }
