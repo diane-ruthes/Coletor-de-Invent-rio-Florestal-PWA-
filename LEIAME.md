@@ -16,7 +16,7 @@ O app precisa estar num endereço **https**, porque sem isso o GPS e o modo offl
 
 ## Cadastro, equipes e códigos (atualização automática)
 Três arquivos do repositório alimentam o app:
-- `cadastro.txt`: talhões (exportação do sistema, separada por TAB, com as colunas Id Projeto, Chave, Projeto, Localidade, Talhão, Ciclo, Rotação, Tipo, …, Área (ha)). Só entram as linhas com Tipo = Plantio.
+- **Cadastro de talhões:** fica no Firebase (coleção `cadastro`). Atualize pelo painel em Carregar programação → Cadastro de talhões (arquivo separado por TAB ou Excel, com as colunas Id Projeto, Chave, Projeto, Localidade, Talhão, Ciclo, Rotação, Tipo, …, Área (ha)). Só entram as linhas com Tipo = Plantio.
 - `equipes.txt`: uma pessoa por linha (a primeira linha CD_EQUIPE é ignorada).
 - `codigos.txt`: `código;descrição;S/N` (S = exige CAP).
 
@@ -48,7 +48,7 @@ Nº do coletor, CAP ou DAP no campo, alturas normais (10) e dominantes (4) por p
 - `index.html`, `app.js`: o app
 - `sw.js`: modo offline e cache do mapa
 - `manifest.webmanifest`, `icon-*.png`: instalação
-- `cadastro.txt`, `equipes.txt`, `codigos.txt`: dados atualizáveis
+- `equipes.txt`, `codigos.txt`: dados atualizáveis (o cadastro e a programação ficam no Firebase)
 - `vendor/`: Leaflet (mapa) e SheetJS (Excel), incluídos para funcionar offline
 
 
