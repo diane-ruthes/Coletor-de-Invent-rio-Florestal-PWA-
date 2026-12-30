@@ -338,7 +338,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 33</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 34</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -1308,13 +1308,13 @@ function jorAbriuParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && u
 function jorFinalizouParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && u.k === 'parc') { eventoJor('desl'); toast('Jornada: deslocamento'); } }
 // horários reais das parcelas da equipe no dia (início e fim de coleta)
 const parcJor = (d, e) => S.parcelas.filter(p => p.equipe === e && p.status === 'F' && (p.dtIni || '').slice(0, 10) === d && p.dtFim).map(p => ({ di: p.dtIni, df: p.dtFim, ref: `${p.chave} p${p.nm}` }));
-const sigJor = j => hashTxt(JSON.stringify(j.ev));
+const sigJor = j => hashTxt(JSON.stringify([j.ev, j.placa || '', j.kmIni ?? null, j.kmFim ?? null]));
 const jorPend = () => Object.values(S.jor || {}).filter(j => j.ev.length && j.nuvemSig !== sigJor(j)).length;
 function enviarJor() {
   if (!FB || !FB.uid) return;
   Object.values(S.jor || {}).filter(j => j.ev.length && j.nuvemSig !== sigJor(j)).forEach(j => {
     const sig = sigJor(j), id = `${j.d}_${String(j.e).replace(/[^\w-]+/g, '_')}_${FB.uid}`;
-    FB.db.collection('jornada').doc(id).set({ uid: FB.uid, d: j.d, e: j.e, coletor: S.params.coletor || '', ev: j.ev.map(e => limpo(Object.assign({}, e))), ts: firebase.firestore.FieldValue.serverTimestamp() })
+    FB.db.collection('jornada').doc(id).set({ uid: FB.uid, d: j.d, e: j.e, coletor: S.params.coletor || '', ev: j.ev.map(e => limpo(Object.assign({}, e))), placa: j.placa || '', kmIni: j.kmIni ?? null, kmFim: j.kmFim ?? null, ts: firebase.firestore.FieldValue.serverTimestamp() })
       .then(() => { if (sigJor(j) === sig) { j.nuvemSig = sig; dbPut('estado', S); pintarNuvem(); } }).catch(e => console.warn('jornada', e));
   });
 }
@@ -1330,6 +1330,31 @@ function cardJorHome() {
   const es = JOR.ESTADOS[u.k];
   return `<button class="home" id="hJor" style="border-left:8px solid ${es.cor}"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span><b>Agora: ${esc(es.nome)}${u.m ? ' · ' + esc(u.m) : ''}</b><small>desde ${JOR.hm(u.t)} (${JOR.dur(Date.now() - u.t)}) · tocar para mudar</small></span></button>`;
 }
+// veículo da jornada: placa e KM inicial (ao iniciar) e KM final (ao encerrar)
+const placaFmt = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
+function dlgVeiculo({ titulo, placa, km, rotKm, minKm, botao, soKm }) {
+  return new Promise(res => {
+    const d = $('#dlg');
+    d.innerHTML = `<h2 style="margin-top:0">${esc(titulo)}</h2>
+      ${soKm ? '' : `<label class="f">Placa do veículo<input id="vPlaca" autocomplete="off" autocapitalize="characters" placeholder="ABC1D23" value="${esc(placa || '')}" style="text-transform:uppercase;font-size:22px;font-weight:800;letter-spacing:.04em"></label>`}
+      <label class="f">${esc(rotKm)}<input id="vKm" inputmode="numeric" autocomplete="off" placeholder="ex.: 125430" value="${km ?? ''}" style="font-size:24px;font-weight:800"></label>
+      ${minKm != null ? `<p class="mut" style="margin:0">KM inicial: ${minKm.toLocaleString('pt-BR')}</p>` : ''}<div id="vErr"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px;gap:8px"><button class="btn" data-r="0">Cancelar</button><button class="btn pri" data-r="1">${esc(botao)}</button></div>`;
+    const fim = v => { d.close(); res(v); };
+    d.onclick = e => {
+      const b = e.target.closest('[data-r]'); if (!b) return;
+      if (b.dataset.r === '0') return fim(null);
+      const p = soKm ? placa : placaFmt($('#vPlaca').value), k = parseInt(String($('#vKm').value).replace(/\D/g, ''), 10);
+      const err = !soKm && p.length < 7 ? 'Digite a placa completa (7 caracteres).' : !isFinite(k) ? 'Digite o KM do painel do veículo.' : minKm != null && k < minKm ? `O KM final não pode ser menor que o inicial (${minKm.toLocaleString('pt-BR')}).` : '';
+      if (err) { $('#vErr').innerHTML = `<div class="alert">${esc(err)}</div>`; return; }
+      fim({ placa: p, km: k });
+    };
+    d.oncancel = e => { e.preventDefault(); fim(null); };
+    d.showModal(); setTimeout(() => (soKm ? $('#vKm') : (placa ? $('#vKm') : $('#vPlaca'))).focus(), 80);
+  });
+}
+const cardVeiculo = j => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><span class="mut">Veículo</span><b style="display:block;font-size:20px;letter-spacing:.04em">${esc(j.placa || 'sem placa')}</b>
+  <span class="mut">KM inicial ${j.kmIni != null ? j.kmIni.toLocaleString('pt-BR') : '–'}${j.kmFim != null ? ` · final ${j.kmFim.toLocaleString('pt-BR')} · <b>${(j.kmFim - j.kmIni).toLocaleString('pt-BR')} km rodados</b>` : ''}</span></div><button class="btn sm" id="jVeic">Corrigir</button></div>`;
 function vJornada() {
   if (!S.params.equipe) return location.replace('#equipe&next=jornada');
   topo('Jornada da equipe', `Equipe ${S.params.equipe} · ${new Date().toLocaleDateString('pt-BR')}`, true);
@@ -1341,6 +1366,7 @@ function vJornada() {
     : `${ativa ? `<div class="card jst" style="border-left:10px solid ${JOR.ESTADOS[u.k].cor}"><span class="mut">Agora</span><b style="font-size:24px;display:block">${esc(JOR.ESTADOS[u.k].nome)}${u.m ? ' · ' + esc(u.m) : ''}</b><span class="mut">desde ${JOR.hm(u.t)} · <span id="jTempo">${JOR.dur(Date.now() - u.t)}</span>${u.ref ? ' · ' + esc(u.ref) : ''}</span></div>
       <div class="jgrid">${bot('desl', 'Deslocamento', 'indo para parcela / base')}${bot('parc', 'Em parcela', 'medindo')}${bot('par', 'Parada', 'escolher o motivo')}</div>
       <div id="jMot" hidden class="card"><h2>Motivo da parada</h2><div class="jmot">${motivosJor().map(m => `<button class="btn" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div></div>` : `<div class="card"><b style="font-size:20px">Jornada encerrada às ${JOR.hm(r.fim)}</b></div>`}
+      ${cardVeiculo(j)}
       <div class="card"><h2>Resumo do dia</h2><div class="jres">
         <div><b>${JOR.dur(r.total)}</b><span>jornada</span></div><div style="--c:#1f7a3f"><b>${JOR.dur(r.parc)}</b><span>em parcela</span></div><div style="--c:#1a73e8"><b>${JOR.dur(r.desl)}</b><span>deslocamento</span></div><div style="--c:#ff6b00"><b>${JOR.dur(r.par)}</b><span>paradas</span></div></div>
         <div class="jbar">${r.seg.map(s => `<i style="flex:${Math.max(s.ms, 1)};background:${JOR.ESTADOS[s.k].cor}"></i>`).join('')}</div>
@@ -1348,15 +1374,24 @@ function vJornada() {
       <div class="card" style="padding:0"><h2 style="padding:12px 12px 0">Linha do tempo</h2><ul class="list">${r.seg.slice().reverse().map(s => `<li class="it"><div class="t"><b><span class="dot" style="background:${JOR.ESTADOS[s.k].cor}"></span>${JOR.hm(s.ini)} · ${esc(JOR.ESTADOS[s.k].nome)}${s.m ? ' · ' + esc(s.m) : ''}</b><span class="mut">${JOR.dur(s.ms)}${s.x ? ' · ' + esc(s.x) : ''}${s.ref ? ' · ' + esc(s.ref) : ''}</span></div></li>`).join('')}</ul></div>
       ${ativa ? '<button class="btn dan w" id="jFim" style="min-height:58px;font-size:18px;margin-bottom:10px">Encerrar jornada</button><button class="btn w" id="jDesf">Desfazer último registro</button>' : '<button class="btn w" id="jReab">Reabrir jornada (encerrei por engano)</button>'}`;
   const re = () => vJornada();
-  const ini = $('#jIni'); if (ini) ini.onclick = () => { eventoJor('desl'); toast('Jornada iniciada'); re(); };
+  const ini = $('#jIni'); if (ini) ini.onclick = async () => {
+    const v = await dlgVeiculo({ titulo: 'Iniciar jornada', placa: S.params.placa || '', rotKm: 'KM inicial', botao: 'Iniciar jornada' }); if (!v) return;
+    S.params.placa = v.placa; const jj = eventoJor('desl'); jj.placa = v.placa; jj.kmIni = v.km; salvar(); toast('Jornada iniciada'); re(); };
   app.onclick = async e => {
     const b = e.target.closest('.jb'); if (b && !b.disabled) { if (b.dataset.k === 'par') { $('#jMot').hidden = false; $('#jMot').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } eventoJor(b.dataset.k); return re(); }
     const m = e.target.closest('[data-m]');
     if (m) { let x = ''; if (m.dataset.m === 'Outro') { x = (prompt('Qual o motivo da parada?') || '').trim(); if (!x) return; } eventoJor('par', { m: m.dataset.m, x }); toast('Parada: ' + (x || m.dataset.m)); return re(); }
   };
-  const fim = $('#jFim'); if (fim) fim.onclick = async () => { if (await confirmar('Encerrar a jornada de hoje?', 'Encerrar')) { eventoJor('fim'); re(); } };
+  const fim = $('#jFim'); if (fim) fim.onclick = async () => {
+    const v = await dlgVeiculo({ titulo: 'Encerrar jornada', placa: j.placa, km: j.kmFim, rotKm: 'KM final', minKm: j.kmIni ?? null, botao: 'Encerrar jornada', soKm: !!j.placa });
+    if (!v) return; if (!j.placa) j.placa = v.placa; j.kmFim = v.km; eventoJor('fim'); re(); };
+  const jv = $('#jVeic'); if (jv) jv.onclick = async () => {
+    const v = await dlgVeiculo({ titulo: 'Corrigir veículo', placa: j.placa, km: j.kmIni, rotKm: 'KM inicial', botao: 'Salvar' }); if (!v) return;
+    j.placa = v.placa; j.kmIni = v.km; S.params.placa = v.placa;
+    if (j.kmFim != null) { const f = await dlgVeiculo({ titulo: 'Corrigir KM final', placa: j.placa, km: j.kmFim, rotKm: 'KM final', minKm: j.kmIni, botao: 'Salvar', soKm: true }); if (f) j.kmFim = f.km; }
+    salvar(); agendarNuvem(1500); re(); };
   const desf = $('#jDesf'); if (desf) desf.onclick = async () => { if (j.ev.length > 1 && await confirmar(`Desfazer "${JOR.ESTADOS[u.k].nome}${u.m ? ' · ' + u.m : ''}" das ${JOR.hm(u.t)}?`, 'Desfazer', true)) { j.ev.pop(); salvar(); agendarNuvem(1500); re(); } else if (j.ev.length <= 1) toast('É o início da jornada'); };
-  const reab = $('#jReab'); if (reab) reab.onclick = async () => { if (await confirmar('Reabrir a jornada de hoje?', 'Reabrir')) { j.ev.pop(); salvar(); agendarNuvem(1500); re(); } };
+  const reab = $('#jReab'); if (reab) reab.onclick = async () => { if (await confirmar('Reabrir a jornada de hoje?', 'Reabrir')) { j.ev.pop(); j.kmFim = null; salvar(); agendarNuvem(1500); re(); } };
   clearInterval(vJornada.tm); if (ativa) vJornada.tm = setInterval(() => { const el = $('#jTempo'); if (!el) return clearInterval(vJornada.tm); el.textContent = JOR.dur(Date.now() - u.t); }, 30000);
 }
 
