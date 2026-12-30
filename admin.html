@@ -558,12 +558,16 @@ function desenharResumo() {
   const h = new Date(), hj = dIso(h), hr = h.getHours();
   $('#iniOla').textContent = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
   const dt = h.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); $('#iniData').textContent = dt.charAt(0).toUpperCase() + dt.slice(1);
-  const rec = (TRAB.recebidas || []).filter(r => r.st === 'F' || !r.st), hoje = rec.filter(r => diaDe(r) === hj), med = hoje.filter(r => r.t !== 'Auditoria'), aud = hoje.filter(r => r.t === 'Auditoria');
-  const eqs = new Set(hoje.map(r => r.e).filter(Boolean)), feitas = new Set(rec.map(r => r.c + '|' + r.n + '|' + r.t));
+  // as equipes terminam de enviar no fim do dia: o resumo mostra o dia anterior (e o parcial de hoje)
+  const on = new Date(h); on.setDate(on.getDate() - 1); const ontem = dIso(on);
+  const rec = (TRAB.recebidas || []).filter(r => r.st === 'F' || !r.st), doDia = rec.filter(r => diaDe(r) === ontem), med = doDia.filter(r => r.t !== 'Auditoria'), aud = doDia.filter(r => r.t === 'Auditoria');
+  const hojeMed = rec.filter(r => diaDe(r) === hj && r.t !== 'Auditoria').length;
+  const eqs = new Set(doDia.map(r => r.e).filter(Boolean)), feitas = new Set(rec.map(r => r.c + '|' + r.n + '|' + r.t));
   const entrega = t => { const its = (TRAB.itens || []).filter(i => i.t === t); if (!its.length) return null; const ms = [...new Set(its.map(i => i.m))].sort(), mAt = hj.slice(0, 7), m = ms.includes(mAt) ? mAt : ms.filter(x => x <= mAt).pop() || ms[0], l = its.filter(i => i.m === m), r = l.filter(i => feitas.has(i.c + '|' + i.n + '|' + i.t)).length; return { m, n: l.length, r }; };
   const bloco = (t, e) => e ? `<div><b>${pct(e.r, e.n)}</b><span>${t} de ${nomeMes(e.m).toLowerCase()} entregue</span><small>${e.r} de ${e.n} parcelas</small><div class="barra2"><i style="width:${e.n ? e.r / e.n * 100 : 0}%"></i></div></div>` : `<div><b>–</b><span>${t}</span><small>sem programação carregada</small></div>`;
-  el.innerHTML = `<div><b>${med.length}</b><span>parcelas medidas hoje</span><small>${aud.length ? `e ${aud.length} auditoria(s)` : 'nenhuma auditoria hoje'}</small></div>
-    <div><b>${eqs.size}</b><span>equipes com retorno hoje</span><small>${eqs.size ? [...eqs].sort().slice(0, 4).join(', ') + (eqs.size > 4 ? '…' : '') : 'nenhum envio ainda'}</small></div>
+  const dOntem = on.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  el.innerHTML = `<div><b>${med.length}</b><span>parcelas medidas ontem</span><small>${esc(dOntem)}${aud.length ? ` e ${aud.length} auditoria(s)` : ''} · hoje até agora: ${hojeMed}</small></div>
+    <div><b>${eqs.size}</b><span>equipes com retorno ontem</span><small>${eqs.size ? [...eqs].sort().slice(0, 4).join(', ') + (eqs.size > 4 ? '…' : '') : 'nenhum envio'}</small></div>
     ${bloco('IFC', entrega('IFC'))}${bloco('IPC', entrega('IPC'))}`;
 }
 function mostrar(pg) {
