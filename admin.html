@@ -305,7 +305,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div class="card"><h2>Perdas por motivo de parada</h2><div id="jPareto"></div></div>
     <div class="card"><h2>Motivos de parada (app)</h2><p class="mut" style="margin-top:0">Um por linha. Aparecem como botões no celular.</p><textarea id="jMot" rows="9" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px"></textarea><button class="btn g" id="jMotSalvar" hidden>Salvar motivos</button><div id="jMotMsg"></div></div>
   </div>
-  <div class="card"><h2>Horas produtivas e improdutivas por equipe</h2><p class="mut" style="margin-top:0">Produtivo = em parcela. Improdutivo = deslocamento e cada motivo de parada. Equipes em ordem de % produtivo.</p><div class="leg" id="jHLeg"></div><svg id="jHoras" style="width:100%;height:340px"></svg></div>
+  <div class="card"><h2>Horas produtivas e improdutivas por equipe</h2><p class="mut" style="margin-top:0">Produtivo = em parcela. Improdutivo = deslocamento e cada motivo de parada, sem a parada de refeição (almoço). Equipes em ordem de % produtivo.</p><div class="leg" id="jHLeg"></div><svg id="jHoras" style="width:100%;height:340px"></svg></div>
   <div class="card"><h2>Por equipe</h2><p class="mut" style="margin:0">O tempo em parcela vem do horário real de início e fim de coleta de cada parcela. Deslocamento e paradas vêm da jornada registrada pela equipe.</p><div class="leg" id="jLeg"></div><div class="tbl" id="jEquipes"></div></div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:end;gap:12px"><h2 style="margin:0">Linha do tempo do dia</h2><label class="f" style="margin:0;width:200px">Dia<input type="date" id="jDia"></label></div><div id="jGantt" style="margin-top:12px"></div></div>
 </section>
@@ -1454,7 +1454,9 @@ function desenharJor() {
 const CORES_PERDA = ['#ff6b00', '#c62828', '#8e24aa', '#f9a825', '#6d4c41', '#d81b60', '#00897b', '#546e7a', '#3949ab', '#ef6c00'];
 function graficoHorasJor(l) {
   const svg = $('#jHoras'), W = svg.clientWidth || 900, H = 340, ml = 46, mb = 52, mt = 22, mr = 10;
-  const pe = {}; l.forEach(o => { const p = pe[o.e] = pe[o.e] || { e: o.e, parc: 0, desl: 0, mot: {}, total: 0 }; p.parc += o.r.parc; p.desl += o.r.desl; p.total += o.r.total; Object.entries(o.r.motivos).forEach(([m, ms]) => p.mot[m] = (p.mot[m] || 0) + ms); });
+  // a parada de refeição/almoço não entra no gráfico (nem no total da barra e no % produtivo)
+  const ehRefeicao = m => /refei|almo/i.test(m);
+  const pe = {}; l.forEach(o => { const p = pe[o.e] = pe[o.e] || { e: o.e, parc: 0, desl: 0, mot: {}, total: 0 }; p.parc += o.r.parc; p.desl += o.r.desl; p.total += o.r.total; Object.entries(o.r.motivos).forEach(([m, ms]) => { if (ehRefeicao(m)) p.total -= ms; else p.mot[m] = (p.mot[m] || 0) + ms; }); });
   const eqs = Object.values(pe).sort((a, b) => b.parc / (b.total || 1) - a.parc / (a.total || 1));
   const tm = {}; eqs.forEach(p => Object.entries(p.mot).forEach(([m, ms]) => tm[m] = (tm[m] || 0) + ms));
   const mots = Object.keys(tm).sort((a, b) => tm[b] - tm[a]), corM = m => CORES_PERDA[mots.indexOf(m) % CORES_PERDA.length];
