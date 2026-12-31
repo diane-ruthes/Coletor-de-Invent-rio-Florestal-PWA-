@@ -216,20 +216,29 @@ function docStatus(p) {
 }
 const pendNuvem = () => S.parcelas.filter(p => covasDe(p.id).length && p.nuvemSig !== assinatura(p));
 let tNuvem = null, enviandoNuvem = false;
+// envio ao banco: cada documento tem no máximo UMA gravação a caminho. Antes, cada salvamento reenviava a parcela
+// inteira enquanto a anterior não tinha sido confirmada, e sem sinal a fila do celular crescia com dezenas de cópias.
+// Sem internet nada é enfileirado: os dados ficam no celular e sobem de uma vez quando o sinal volta.
+const VOO = new Set();
+function subir(chave, gravar, ok) {
+  if (VOO.has(chave)) return;
+  VOO.add(chave);
+  gravar().then(() => { VOO.delete(chave); ok(); agendarNuvem(1500); pintarNuvem(); })
+    .catch(e => { VOO.delete(chave); console.warn('nuvem', chave, e); });
+}
 function agendarNuvem(ms = 8000) { if (!FB) return; clearTimeout(tNuvem); tNuvem = setTimeout(enviarNuvem, ms); }
 async function enviarNuvem() {
-  if (!FB || !FB.uid || enviandoNuvem) return;
+  if (!FB || !FB.uid || enviandoNuvem || !navigator.onLine) return;
   enviarCub(); enviarJor();
   const lst = pendNuvem(); if (!lst.length) { pintarNuvem(); return; }
   enviandoNuvem = true; pintarNuvem();
   const ts = firebase.firestore.FieldValue.serverTimestamp();
   for (const p of lst) {
     const sig = assinatura(p), id = chaveDoc(p);
-    const b = FB.db.batch();
-    b.set(FB.db.collection('coletas').doc(id), Object.assign(docColeta(p), { ts }));
-    b.set(FB.db.collection('status').doc(id), Object.assign(docStatus(p), { ts }));
-    // a gravação fica na fila do celular e sobe sozinha quando houver internet
-    b.commit().then(() => { if (assinatura(p) === sig) { p.nuvemSig = sig; salvar(); } pintarNuvem(); }).catch(e => { console.warn('nuvem', e); });
+    subir('col:' + id, () => { const b = FB.db.batch();
+      b.set(FB.db.collection('coletas').doc(id), Object.assign(docColeta(p), { ts }));
+      b.set(FB.db.collection('status').doc(id), Object.assign(docStatus(p), { ts }));
+      return b.commit(); }, () => { if (assinatura(p) === sig) { p.nuvemSig = sig; dbPut('estado', S); } });
   }
   enviandoNuvem = false; pintarNuvem();
 }
@@ -338,7 +347,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 37</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 38</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -1312,11 +1321,10 @@ const parcJor = (d, e) => S.parcelas.filter(p => p.equipe === e && p.status === 
 const sigJor = j => hashTxt(JSON.stringify([j.ev, j.placa || '', j.kmIni ?? null, j.kmFim ?? null]));
 const jorPend = () => Object.values(S.jor || {}).filter(j => j.ev.length && j.nuvemSig !== sigJor(j)).length;
 function enviarJor() {
-  if (!FB || !FB.uid) return;
+  if (!FB || !FB.uid || !navigator.onLine) return;
   Object.values(S.jor || {}).filter(j => j.ev.length && j.nuvemSig !== sigJor(j)).forEach(j => {
     const sig = sigJor(j), id = `${j.d}_${String(j.e).replace(/[^\w-]+/g, '_')}_${FB.uid}`;
-    FB.db.collection('jornada').doc(id).set({ uid: FB.uid, d: j.d, e: j.e, coletor: S.params.coletor || '', ev: j.ev.map(e => limpo(Object.assign({}, e))), placa: j.placa || '', kmIni: j.kmIni ?? null, kmFim: j.kmFim ?? null, ts: firebase.firestore.FieldValue.serverTimestamp() })
-      .then(() => { if (sigJor(j) === sig) { j.nuvemSig = sig; dbPut('estado', S); pintarNuvem(); } }).catch(e => console.warn('jornada', e));
+    subir('jor:' + id, () => FB.db.collection('jornada').doc(id).set({ uid: FB.uid, d: j.d, e: j.e, coletor: S.params.coletor || '', ev: j.ev.map(e => limpo(Object.assign({}, e))), placa: j.placa || '', kmIni: j.kmIni ?? null, kmFim: j.kmFim ?? null, ts: firebase.firestore.FieldValue.serverTimestamp() }), () => { if (sigJor(j) === sig) { j.nuvemSig = sig; dbPut('estado', S); } });
   });
 }
 async function lerJorCfg() {
@@ -1495,16 +1503,14 @@ function docCub(a) {
     s0: !!a.s0, st: a.st, del: false, s: (a.s || []).map(s => ({ h: s.h, a: s.a ?? null, b: s.b ?? null, c: s.c ?? null })) });
 }
 function enviarCub() {
-  if (!FB || !FB.uid) return;
+  if (!FB || !FB.uid || !navigator.onLine) return;
   const ts = firebase.firestore.FieldValue.serverTimestamp();
   (S.cubDel || []).slice().forEach(id => {
-    FB.db.collection('cubagem').doc(id).set({ uid: FB.uid, id, del: true, ts }, { merge: true })
-      .then(() => { S.cubDel = S.cubDel.filter(x => x !== id); salvar(); }).catch(e => console.warn('cub del', e));
+    subir('cubdel:' + id, () => FB.db.collection('cubagem').doc(id).set({ uid: FB.uid, id, del: true, ts }, { merge: true }), () => { S.cubDel = S.cubDel.filter(x => x !== id); dbPut('estado', S); });
   });
   (S.cub || []).filter(a => a.cap && (a.s || []).length && a.nuvemSig !== sigCub(a)).forEach(a => {
     const sig = sigCub(a);
-    FB.db.collection('cubagem').doc(a.id).set(Object.assign(docCub(a), { ts }))
-      .then(() => { if (sigCub(a) === sig) { a.nuvemSig = sig; dbPut('estado', S); pintarNuvem(); } }).catch(e => console.warn('cub', e));
+    subir('cub:' + a.id, () => FB.db.collection('cubagem').doc(a.id).set(Object.assign(docCub(a), { ts })), () => { if (sigCub(a) === sig) { a.nuvemSig = sig; dbPut('estado', S); } });
   });
 }
 // programação e árvores das outras equipes (só o que mudou desde a última leitura)
