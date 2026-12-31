@@ -3,8 +3,11 @@
   const ESTADOS = {
     desl: { nome: 'Deslocamento', cor: '#1a73e8' },
     parc: { nome: 'Em parcela', cor: '#1f7a3f' },
+    apo: { nome: 'Apoio', cor: '#00897b' },
     par: { nome: 'Parada', cor: '#ff6b00' }
   };
+  // atividades de apoio: necessárias, não são perda (entram no total da jornada)
+  const APOIO = ['DDS', 'Aferição de equipamentos', 'Manutenção / limpeza de equipamentos', 'Carregar / organizar o veículo', 'Treinamento', 'Outro'];
   const MOTIVOS = ['Abastecimento', 'Problema no veículo', 'Chuva', 'Refeição', 'Acesso bloqueado / atolado', 'Aguardando orientação', 'Problema no equipamento', 'Mal-estar / acidente', 'Outro'];
   const p2 = n => String(n).padStart(2, '0');
   const hm = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -34,7 +37,7 @@
       const a = cortes[i], b = cortes[i + 1], meio = (a + b) / 2;
       const j = J.find(s => s.ini <= meio && s.fim > meio), p = P.find(x => x.ini <= meio && x.fim > meio);
       let s = null;
-      if (j && j.k === 'par') s = { k: 'par', m: j.m, x: j.x, ref: '' };
+      if (j && (j.k === 'par' || j.k === 'apo')) s = { k: j.k, m: j.m, x: j.x, ref: '' };
       else if (p) s = { k: 'parc', m: '', x: '', ref: p.ref };
       else if (j) s = { k: j.k, m: j.m, x: j.x, ref: '' };
       if (!s) continue;
@@ -46,10 +49,10 @@
   }
   function resumo(ev, ateMs, parcelas) {
     const seg = parcelas ? combinar(ev, parcelas, ateMs) : segmentos(ev, ateMs), l = (ev || []).slice().sort((a, b) => a.t - b.t);
-    const r = { ini: seg.length ? Math.min(...seg.map(s => s.ini)) : (l.length ? l[0].t : null), fim: l.length && l[l.length - 1].k === 'fim' ? l[l.length - 1].t : (seg.length ? Math.max(...seg.map(s => s.fim)) : null), encerrada: !!(l.length && l[l.length - 1].k === 'fim'), desl: 0, parc: 0, par: 0, motivos: {}, seg };
-    seg.forEach(s => { r[s.k] += s.ms; if (s.k === 'par') { const m = s.m || 'Sem motivo'; r.motivos[m] = (r.motivos[m] || 0) + s.ms; } });
-    r.total = r.desl + r.parc + r.par;
+    const r = { ini: seg.length ? Math.min(...seg.map(s => s.ini)) : (l.length ? l[0].t : null), fim: l.length && l[l.length - 1].k === 'fim' ? l[l.length - 1].t : (seg.length ? Math.max(...seg.map(s => s.fim)) : null), encerrada: !!(l.length && l[l.length - 1].k === 'fim'), desl: 0, parc: 0, apo: 0, par: 0, motivos: {}, apoios: {}, seg };
+    seg.forEach(s => { r[s.k] += s.ms; if (s.k === 'par') { const m = s.m || 'Sem motivo'; r.motivos[m] = (r.motivos[m] || 0) + s.ms; } if (s.k === 'apo') { const m = s.m || 'Apoio'; r.apoios[m] = (r.apoios[m] || 0) + s.ms; } });
+    r.total = r.desl + r.parc + r.apo + r.par;
     return r;
   }
-  window.JOR = { ESTADOS, MOTIVOS, segmentos, combinar, resumo, msDe, hm, dur, horas };
+  window.JOR = { ESTADOS, MOTIVOS, APOIO, segmentos, combinar, resumo, msDe, hm, dur, horas };
 })();

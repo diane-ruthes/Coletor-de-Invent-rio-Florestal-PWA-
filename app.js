@@ -338,7 +338,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 35</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 36</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -1289,6 +1289,7 @@ function vMenu() {
 // ==================== JORNADA DA EQUIPE ====================
 /* Registro do dia da equipe: deslocamento, em parcela e paradas (com motivo). Funciona sem internet e sobe para g_jornada. */
 let JORCFG = null;   // { motivos } vindo do painel (g_config/jornada)
+const apoiosJor = () => (JORCFG && JORCFG.apoio && JORCFG.apoio.length ? JORCFG.apoio : JOR.APOIO);
 const motivosJor = () => (JORCFG && JORCFG.motivos && JORCFG.motivos.length ? JORCFG.motivos : JOR.MOTIVOS);
 const chaveJor = (d, e) => `${d}|${e}`;
 const jorHoje = () => S.params.equipe ? (S.jor || {})[chaveJor(hoje(), S.params.equipe)] : null;
@@ -1304,7 +1305,7 @@ function eventoJor(k, extra) {
   return j;
 }
 // automático: abrir uma parcela durante o deslocamento → "Em parcela"; finalizar → "Deslocamento"
-function jorAbriuParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && u.k === 'desl') { eventoJor('parc', { ref: `${p.chave} p${p.nm}` }); toast('Jornada: em parcela'); } }
+function jorAbriuParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && (u.k === 'desl' || u.k === 'apo')) { eventoJor('parc', { ref: `${p.chave} p${p.nm}` }); toast('Jornada: em parcela'); } }
 function jorFinalizouParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && u.k === 'parc') { eventoJor('desl'); toast('Jornada: deslocamento'); } }
 // horários reais das parcelas da equipe no dia (início e fim de coleta)
 const parcJor = (d, e) => S.parcelas.filter(p => p.equipe === e && p.status === 'F' && (p.dtIni || '').slice(0, 10) === d && p.dtFim).map(p => ({ di: p.dtIni, df: p.dtFim, ref: `${p.chave} p${p.nm}` }));
@@ -1350,39 +1351,61 @@ function dlgVeiculo({ titulo, placa, km, rotKm, minKm, botao, soKm }) {
       fim({ placa: p, km: k });
     };
     d.oncancel = e => { e.preventDefault(); fim(null); };
-    d.showModal(); setTimeout(() => (soKm ? $('#vKm') : (placa ? $('#vKm') : $('#vPlaca'))).focus(), 80);
+    d.showModal(); setTimeout(() => { const el = soKm || placa ? $('#vKm') : $('#vPlaca'); if (el) el.focus(); }, 80);
   });
 }
 const cardVeiculo = j => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><span class="mut">Veículo</span><b style="display:block;font-size:20px;letter-spacing:.04em">${esc(j.placa || 'sem placa')}</b>
   <span class="mut">KM inicial ${j.kmIni != null ? j.kmIni.toLocaleString('pt-BR') : '–'}${j.kmFim != null ? ` · final ${j.kmFim.toLocaleString('pt-BR')} · <b>${(j.kmFim - j.kmIni).toLocaleString('pt-BR')} km rodados</b>` : ''}</span></div><button class="btn sm" id="jVeic">Corrigir</button></div>`;
+// escolha com botões grandes: opções [k, motivo, título, explicação] → { k, m } ou null
+function escolherJor(titulo, ops) {
+  return new Promise(res => {
+    const d = $('#dlg');
+    d.innerHTML = `<h2 style="margin-top:0">${esc(titulo)}</h2><div style="display:grid;gap:8px">${ops.map((o, i) => `<button class="jb" data-i="${i}" style="--c:${o[0] === 'fim' ? '#5f6b66' : JOR.ESTADOS[o[0]].cor};min-height:72px"><b>${esc(o[2])}</b><small>${esc(o[3])}</small></button>`).join('')}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-c="1">Cancelar</button></div>`;
+    const fim = v => { d.close(); res(v); };
+    d.onclick = e => { if (e.target.closest('[data-c]')) return fim(null); const b = e.target.closest('[data-i]'); if (b) { const o = ops[+b.dataset.i]; fim({ k: o[0], m: o[1] }); } };
+    d.oncancel = e => { e.preventDefault(); fim(null); };
+    d.showModal();
+  });
+}
 function vJornada() {
   if (!S.params.equipe) return location.replace('#equipe&next=jornada');
   topo('Jornada da equipe', `Equipe ${S.params.equipe} · ${new Date().toLocaleDateString('pt-BR')}`, true);
   const j = jorHoje(), u = estadoJor(j), ativa = j && u && u.k !== 'fim';
   const r = j ? JOR.resumo(j.ev, ativa ? Date.now() : null, parcJor(j.d, j.e)) : null;
-  const bot = (k, txt, sub) => `<button class="jb" data-k="${k}" style="--c:${JOR.ESTADOS[k].cor}" ${u && u.k === k && k !== 'par' ? 'disabled' : ''}><b>${txt}</b><small>${sub}</small></button>`;
+  const bot = (k, txt, sub) => `<button class="jb" data-k="${k}" style="--c:${JOR.ESTADOS[k].cor}" ${u && u.k === k && k !== 'par' && k !== 'apo' ? 'disabled' : ''}><b>${txt}</b><small>${sub}</small></button>`;
   app.innerHTML = !j || !j.ev.length ? `<div class="card" style="text-align:center;padding:24px 16px"><p style="font-size:18px;margin-top:0">Registre o dia da equipe: deslocamentos, trabalho nas parcelas e paradas (abastecimento, chuva, veículo…).</p>
-      <button class="btn pri w" id="jIni" style="min-height:70px;font-size:21px">Iniciar jornada</button><p class="mut">A jornada começa em <b>Deslocamento</b>. Ao abrir uma parcela, o app muda sozinho para <b>Em parcela</b>; ao finalizar, volta para <b>Deslocamento</b>.</p></div>`
+      <button class="btn pri w" id="jIni" style="min-height:70px;font-size:21px">Iniciar jornada</button><p class="mut">Depois da placa e do KM, escolha como a equipe começa o dia (deslocamento, DDS ou aferição). Ao abrir uma parcela, o app muda sozinho para <b>Em parcela</b>; ao finalizar, volta para <b>Deslocamento</b>.</p></div>`
     : `${ativa ? `<div class="card jst" style="border-left:10px solid ${JOR.ESTADOS[u.k].cor}"><span class="mut">Agora</span><b style="font-size:24px;display:block">${esc(JOR.ESTADOS[u.k].nome)}${u.m ? ' · ' + esc(u.m) : ''}</b><span class="mut">desde ${JOR.hm(u.t)} · <span id="jTempo">${JOR.dur(Date.now() - u.t)}</span>${u.ref ? ' · ' + esc(u.ref) : ''}</span></div>
-      <div class="jgrid">${bot('desl', 'Deslocamento', 'indo para parcela / base')}${bot('parc', 'Em parcela', 'medindo')}${bot('par', 'Parada', 'escolher o motivo')}</div>
+      <div class="jgrid">${bot('desl', 'Deslocamento', 'indo para parcela / base')}${bot('parc', 'Em parcela', 'medindo')}${bot('apo', 'Apoio', 'DDS, aferição…')}${bot('par', 'Parada', 'escolher o motivo')}</div>
+      <div id="jApo" hidden class="card"><h2>Atividade de apoio</h2><div class="jmot">${apoiosJor().map(m => `<button class="btn" data-a="${esc(m)}">${esc(m)}</button>`).join('')}</div></div>
       <div id="jMot" hidden class="card"><h2>Motivo da parada</h2><div class="jmot">${motivosJor().map(m => `<button class="btn" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div></div>` : `<div class="card"><b style="font-size:20px">Jornada encerrada às ${JOR.hm(r.fim)}</b></div>`}
       ${cardVeiculo(j)}
       <div class="card"><h2>Resumo do dia</h2><div class="jres">
-        <div><b>${JOR.dur(r.total)}</b><span>jornada</span></div><div style="--c:#1f7a3f"><b>${JOR.dur(r.parc)}</b><span>em parcela</span></div><div style="--c:#1a73e8"><b>${JOR.dur(r.desl)}</b><span>deslocamento</span></div><div style="--c:#ff6b00"><b>${JOR.dur(r.par)}</b><span>paradas</span></div></div>
+        <div><b>${JOR.dur(r.total)}</b><span>jornada</span></div><div style="--c:#1f7a3f"><b>${JOR.dur(r.parc)}</b><span>em parcela</span></div><div style="--c:#1a73e8"><b>${JOR.dur(r.desl)}</b><span>deslocamento</span></div><div style="--c:#00897b"><b>${JOR.dur(r.apo)}</b><span>apoio</span></div><div style="--c:#ff6b00"><b>${JOR.dur(r.par)}</b><span>paradas</span></div></div>
         <div class="jbar">${r.seg.map(s => `<i style="flex:${Math.max(s.ms, 1)};background:${JOR.ESTADOS[s.k].cor}"></i>`).join('')}</div>
+        ${Object.keys(r.apoios).length ? `<p class="mut" style="margin:8px 0 0">Apoio: ${Object.entries(r.apoios).sort((a, b) => b[1] - a[1]).map(([m, ms]) => `${esc(m)} ${JOR.dur(ms)}`).join(' · ')}</p>` : ''}
         ${Object.keys(r.motivos).length ? `<p class="mut" style="margin:8px 0 0">Paradas: ${Object.entries(r.motivos).sort((a, b) => b[1] - a[1]).map(([m, ms]) => `${esc(m)} ${JOR.dur(ms)}`).join(' · ')}</p>` : ''}</div>
       <div class="card" style="padding:0"><h2 style="padding:12px 12px 0">Linha do tempo</h2><ul class="list">${r.seg.slice().reverse().map(s => `<li class="it"><div class="t"><b><span class="dot" style="background:${JOR.ESTADOS[s.k].cor}"></span>${JOR.hm(s.ini)} · ${esc(JOR.ESTADOS[s.k].nome)}${s.m ? ' · ' + esc(s.m) : ''}</b><span class="mut">${JOR.dur(s.ms)}${s.x ? ' · ' + esc(s.x) : ''}${s.ref ? ' · ' + esc(s.ref) : ''}</span></div></li>`).join('')}</ul></div>
       ${ativa ? '<button class="btn dan w" id="jFim" style="min-height:58px;font-size:18px;margin-bottom:10px">Encerrar jornada</button><button class="btn w" id="jDesf">Desfazer último registro</button>' : '<button class="btn w" id="jReab">Reabrir jornada (encerrei por engano)</button>'}`;
   const re = () => vJornada();
   const ini = $('#jIni'); if (ini) ini.onclick = async () => {
     const v = await dlgVeiculo({ titulo: 'Iniciar jornada', placa: S.params.placa || '', rotKm: 'KM inicial', botao: 'Iniciar jornada' }); if (!v) return;
-    S.params.placa = v.placa; const jj = eventoJor('desl'); jj.placa = v.placa; jj.kmIni = v.km; salvar(); toast('Jornada iniciada'); re(); };
+    const ini0 = await escolherJor('Como a equipe começa o dia?', [['desl', '', 'Deslocamento', 'saindo para a fazenda'], ['apo', 'DDS', 'DDS no escritório', 'diálogo de segurança antes de sair'], ['apo', 'Aferição de equipamentos', 'Aferição de equipamentos', 'antes de sair']]); if (!ini0) return;
+    S.params.placa = v.placa; const jj = eventoJor(ini0.k, ini0.m ? { m: ini0.m } : null); jj.placa = v.placa; jj.kmIni = v.km; salvar(); toast('Jornada iniciada: ' + (ini0.m || 'Deslocamento')); re(); };
   app.onclick = async e => {
-    const b = e.target.closest('.jb'); if (b && !b.disabled) { if (b.dataset.k === 'par') { $('#jMot').hidden = false; $('#jMot').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } eventoJor(b.dataset.k); return re(); }
+    const b = e.target.closest('.jb'); if (b && !b.disabled) { const pn = { par: '#jMot', apo: '#jApo' }[b.dataset.k]; if (pn) { $('#jMot').hidden = pn !== '#jMot'; $('#jApo').hidden = pn !== '#jApo'; $(pn).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } eventoJor(b.dataset.k); return re(); }
+    const a = e.target.closest('[data-a]');
+    if (a) { let x = ''; if (a.dataset.a === 'Outro') { x = (prompt('Qual a atividade de apoio?') || '').trim(); if (!x) return; } eventoJor('apo', { m: a.dataset.a, x }); toast('Apoio: ' + (x || a.dataset.a)); return re(); }
     const m = e.target.closest('[data-m]');
     if (m) { let x = ''; if (m.dataset.m === 'Outro') { x = (prompt('Qual o motivo da parada?') || '').trim(); if (!x) return; } eventoJor('par', { m: m.dataset.m, x }); toast('Parada: ' + (x || m.dataset.m)); return re(); }
   };
   const fim = $('#jFim'); if (fim) fim.onclick = async () => {
+    // aferição no fim do dia: pergunta antes do KM final (se a equipe já não estiver aferindo)
+    if (!(u.k === 'apo' && /aferi/i.test(u.m || ''))) {
+      const q = await escolherJor('Antes de encerrar', [['apo', 'Aferição de equipamentos', 'Vou fazer a aferição agora', 'o app marca "Apoio · Aferição"; encerre quando terminar'], ['fim', '', 'Encerrar a jornada', 'sem aferição agora']]); if (!q) return;
+      if (q.k === 'apo') { eventoJor('apo', { m: q.m }); toast('Apoio: aferição de equipamentos'); return re(); }
+    }
     const v = await dlgVeiculo({ titulo: 'Encerrar jornada', placa: j.placa, km: j.kmFim, rotKm: 'KM final', minKm: j.kmIni ?? null, botao: 'Encerrar jornada', soKm: !!j.placa });
     if (!v) return; if (!j.placa) j.placa = v.placa; j.kmFim = v.km; eventoJor('fim'); re(); };
   const jv = $('#jVeic'); if (jv) jv.onclick = async () => {
