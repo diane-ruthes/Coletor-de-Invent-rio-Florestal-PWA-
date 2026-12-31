@@ -338,7 +338,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 36</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 37</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -1368,6 +1368,64 @@ function escolherJor(titulo, ops) {
     d.showModal();
   });
 }
+// ---------- resumo do fechamento diário (texto para o WhatsApp; *negrito*) ----------
+const hM = ms => { const m = Math.round((ms || 0) / 60000); return Math.floor(m / 60) + 'h' + p2(m % 60); };
+function textoResumoDia(d, e, obs) {
+  const j = S.jor && S.jor[chaveJor(d, e)], dataBr = d.split('-').reverse().join('/'), L = [];
+  const r = j && j.ev.length ? JOR.resumo(j.ev, estadoJor(j).k === 'fim' ? null : Date.now(), parcJor(d, e)) : null;
+  L.push('*FECHAMENTO DIÁRIO DE EQUIPE*', `Data: ${dataBr}`, `Equipe: ${e}`);
+  if (S.params.coletor) L.push(`Líder: ${S.params.coletor}`);
+  if (j && j.placa) L.push(`Veículo: ${j.placa}`);
+  if (j && j.kmIni != null) L.push(`Odômetro inicial: ${j.kmIni.toLocaleString('pt-BR')}` + (j.kmFim != null ? ` · final: ${j.kmFim.toLocaleString('pt-BR')} · *${(j.kmFim - j.kmIni).toLocaleString('pt-BR')} km rodados*` : ''));
+  if (r && r.ini) L.push(`Jornada: ${JOR.hm(r.ini)} às ${r.encerrada ? JOR.hm(r.fim) : '(em andamento)'} (${hM(r.total)})`, `Em parcela ${hM(r.parc)} · Deslocamento ${hM(r.desl)} · Apoio ${hM(r.apo)} · Paradas ${hM(r.par)}`);
+  // produção: parcelas finalizadas no dia, por fazenda e talhão
+  const ps = S.parcelas.filter(p => p.equipe === e && p.status === 'F' && (p.dtFim || p.dtIni || '').slice(0, 10) === d).sort((a, b) => (a.dtIni || '').localeCompare(b.dtIni || ''));
+  const cub = (S.cub || []).filter(a => a.e === e && a.dt === d && a.st === 'F');
+  const faz = new Map(), tot = { p: 0, t: new Set() };
+  ps.forEach(p => {
+    const fn = String((p.tal && p.tal.projNome) || nomeProj(p.projId) || p.projId).toUpperCase(), op = p.tipo === 'Auditoria' ? 'Auditoria ' + ((p.prog && p.prog.orig) || '') : p.tipo, k = p.chave + '|' + op;
+    const fz = faz.get(fn) || new Map(); faz.set(fn, fz); const t = fz.get(k) || { c: p.chave, op, tipo: p.tipo === 'Auditoria' ? (p.prog && p.prog.orig) : p.tipo, aud: p.tipo === 'Auditoria', ns: [] }; fz.set(k, t);
+    if (!t.ns.includes(+p.nm)) { t.ns.push(+p.nm); tot.p++; } tot.t.add(p.chave);
+  });
+  cub.forEach(a => { const fn = String(a.fn || nomeProj(a.f) || a.f).toUpperCase(), fz = faz.get(fn) || new Map(); faz.set(fn, fz); const k = a.c + '|Cubagem', t = fz.get(k) || { c: a.c, op: 'Cubagem', cub: 0 }; t.cub++; fz.set(k, t); });
+  L.push('', '*PRODUÇÃO*');
+  if (!faz.size) L.push('Nenhuma parcela finalizada no dia.');
+  [...faz].forEach(([fn, fz], i) => {
+    if (i) L.push('');
+    L.push(`*${fn}*`);
+    fz.forEach(t => {
+      let sit = '';
+      if (!t.cub && PROG && !t.aud) { const prog = PROG.itens.filter(it => it.c === t.c && it.t === t.tipo); if (prog.length) { const f = prog.filter(feita).length; sit = f >= prog.length ? ' Finalizado' : ` Em aberto (${f}/${prog.length})`; } }
+      L.push(`Talhão: *${t.c}${sit}* (${t.op.trim()})`);
+      if (t.cub) L.push(`Quantidade: ${t.cub} árvore(s)`); else t.ns.forEach(n => L.push(`${n} OK`));
+    });
+  });
+  if (tot.p || cub.length) L.push(`Total: ${tot.p} parcela(s) em ${tot.t.size} talhão(ões)${cub.length ? ` · ${cub.length} árvore(s) cubada(s)` : ''}`);
+  if (r) {
+    const seg = r.seg.filter(x => x.k === 'apo' || x.k === 'par'), lin = x => `- ${x.x || x.m || JOR.ESTADOS[x.k].nome}: ${JOR.hm(x.ini)} às ${JOR.hm(x.fim)} (${hM(x.ms)})`;
+    const apo = seg.filter(x => x.k === 'apo'), par = seg.filter(x => x.k === 'par');
+    if (apo.length) L.push('', '*APOIO*', ...apo.map(lin));
+    if (par.length) { const np = par.filter(x => !/refei|almo/i.test(x.m)).reduce((a, x) => a + x.ms, 0); L.push('', '*OCORRÊNCIAS*', ...par.map(lin), `Total horas não produtivas: ${hM(np)}`); }
+  }
+  if (obs) L.push('', `Observações: ${obs}`);
+  return L.join('\n');
+}
+function dlgResumoDia(d, e) {
+  const d0 = $('#dlg'); let obs = '';
+  d0.innerHTML = `<h2 style="margin-top:0">Resumo do dia</h2>
+    <label class="f">Observações do dia<input id="rObs" autocomplete="off" placeholder="opcional"></label>
+    <label class="f">Texto (pode editar antes de enviar)<textarea id="rTxt" rows="14" style="width:100%;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:8px"></textarea></label>
+    <div style="display:grid;gap:8px"><a class="btn pri w" id="rWa" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;min-height:52px;display:flex;align-items:center;justify-content:center;background:#1f7a3f">Enviar pelo WhatsApp</a>
+      <div class="row" style="gap:8px"><button class="btn" id="rCop" style="flex:1">Copiar texto</button>${navigator.share ? '<button class="btn" id="rSh" style="flex:1">Compartilhar…</button>' : ''}<button class="btn" id="rFec" style="flex:1">Fechar</button></div></div>`;
+  const tx = $('#rTxt'), wa = () => { $('#rWa').href = 'https://wa.me/?text=' + encodeURIComponent(tx.value); };
+  tx.value = textoResumoDia(d, e, ''); wa();
+  $('#rObs').oninput = ev => { obs = ev.target.value.trim(); tx.value = textoResumoDia(d, e, obs); wa(); };
+  tx.oninput = wa;
+  $('#rCop').onclick = async () => { try { await navigator.clipboard.writeText(tx.value); toast('Texto copiado'); } catch (er) { tx.select(); document.execCommand('copy'); toast('Texto copiado'); } };
+  const sh = $('#rSh'); if (sh) sh.onclick = () => navigator.share({ text: tx.value }).catch(() => {});
+  $('#rFec').onclick = () => d0.close(); d0.onclick = null; d0.oncancel = ev => { ev.preventDefault(); d0.close(); };
+  d0.showModal();
+}
 function vJornada() {
   if (!S.params.equipe) return location.replace('#equipe&next=jornada');
   topo('Jornada da equipe', `Equipe ${S.params.equipe} · ${new Date().toLocaleDateString('pt-BR')}`, true);
@@ -1387,6 +1445,7 @@ function vJornada() {
         ${Object.keys(r.apoios).length ? `<p class="mut" style="margin:8px 0 0">Apoio: ${Object.entries(r.apoios).sort((a, b) => b[1] - a[1]).map(([m, ms]) => `${esc(m)} ${JOR.dur(ms)}`).join(' · ')}</p>` : ''}
         ${Object.keys(r.motivos).length ? `<p class="mut" style="margin:8px 0 0">Paradas: ${Object.entries(r.motivos).sort((a, b) => b[1] - a[1]).map(([m, ms]) => `${esc(m)} ${JOR.dur(ms)}`).join(' · ')}</p>` : ''}</div>
       <div class="card" style="padding:0"><h2 style="padding:12px 12px 0">Linha do tempo</h2><ul class="list">${r.seg.slice().reverse().map(s => `<li class="it"><div class="t"><b><span class="dot" style="background:${JOR.ESTADOS[s.k].cor}"></span>${JOR.hm(s.ini)} · ${esc(JOR.ESTADOS[s.k].nome)}${s.m ? ' · ' + esc(s.m) : ''}</b><span class="mut">${JOR.dur(s.ms)}${s.x ? ' · ' + esc(s.x) : ''}${s.ref ? ' · ' + esc(s.ref) : ''}</span></div></li>`).join('')}</ul></div>
+      <button class="btn w" id="jRes" style="min-height:54px;font-size:17px;margin-bottom:10px;border-color:#1f7a3f;color:#1f7a3f">Resumo do dia para o WhatsApp</button>
       ${ativa ? '<button class="btn dan w" id="jFim" style="min-height:58px;font-size:18px;margin-bottom:10px">Encerrar jornada</button><button class="btn w" id="jDesf">Desfazer último registro</button>' : '<button class="btn w" id="jReab">Reabrir jornada (encerrei por engano)</button>'}`;
   const re = () => vJornada();
   const ini = $('#jIni'); if (ini) ini.onclick = async () => {
@@ -1407,7 +1466,8 @@ function vJornada() {
       if (q.k === 'apo') { eventoJor('apo', { m: q.m }); toast('Apoio: aferição de equipamentos'); return re(); }
     }
     const v = await dlgVeiculo({ titulo: 'Encerrar jornada', placa: j.placa, km: j.kmFim, rotKm: 'KM final', minKm: j.kmIni ?? null, botao: 'Encerrar jornada', soKm: !!j.placa });
-    if (!v) return; if (!j.placa) j.placa = v.placa; j.kmFim = v.km; eventoJor('fim'); re(); };
+    if (!v) return; if (!j.placa) j.placa = v.placa; j.kmFim = v.km; eventoJor('fim'); re(); dlgResumoDia(j.d, j.e); };
+  const jr = $('#jRes'); if (jr) jr.onclick = () => dlgResumoDia(j.d, j.e);
   const jv = $('#jVeic'); if (jv) jv.onclick = async () => {
     const v = await dlgVeiculo({ titulo: 'Corrigir veículo', placa: j.placa, km: j.kmIni, rotKm: 'KM inicial', botao: 'Salvar' }); if (!v) return;
     j.placa = v.placa; j.kmIni = v.km; S.params.placa = v.placa;
