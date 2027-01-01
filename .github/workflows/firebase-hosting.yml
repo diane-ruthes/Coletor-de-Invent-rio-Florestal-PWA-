@@ -1,0 +1,24 @@
+# Publica o app e o painel no Firebase Hosting a cada alteração no main.
+# Precisa do segredo FIREBASE_SERVICE_ACCOUNT (chave da conta de serviço do projeto, em JSON).
+name: Publicar no Firebase Hosting
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sem a chave do Firebase ainda
+        if: env.SA == ''
+        run: echo "Segredo FIREBASE_SERVICE_ACCOUNT não configurado; publicação pulada."
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.SA != ''
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: inventario-florestal-f364b
