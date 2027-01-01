@@ -1,4 +1,4 @@
-**Endereço (Firebase Hosting):** app https://inventario-florestal-f364b.web.app · painel https://inventario-florestal-f364b.web.app/admin.html — publicado sozinho pelo GitHub Actions a cada alteração no main.
+**Endereços:** app no Firebase Hosting https://inventario-florestal-f364b.web.app · painel no GitHub Pages https://diane-ruthes.github.io/Coletor-de-Invent-rio-Florestal-PWA-/admin.html (a rede da empresa bloqueia o .web.app). O GitHub Actions publica no Firebase a cada alteração no main.
 
 # Coletor de Inventário Florestal (PWA)
 
