@@ -1,7 +1,7 @@
 // Service worker: app funciona 100% offline e guarda os blocos de mapa já vistos.
-const VERSAO = 'inv-v39';
+const VERSAO = 'inv-v40';
 const SHELL = [
-  './', './index.html', './app.js', './cub-comum.js', './jornada-comum.js', './manifest.webmanifest',
+  './', './index.html', './app.js', './cub-comum.js', './jornada-comum.js', './equipes-comum.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
   './vendor/leaflet.js', './vendor/leaflet.css', './vendor/xlsx.full.min.js',
   './vendor/images/layers.png', './vendor/images/layers-2x.png',

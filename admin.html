@@ -324,6 +324,11 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
     <div class="card"><h2>Motivos de parada (app)</h2><p class="mut" style="margin-top:0">Um por linha. Aparecem como botões no celular.</p><textarea id="jMot" rows="9" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px"></textarea><h3 style="margin:12px 0 4px;font-size:15px">Atividades de apoio (app)</h3><p class="mut" style="margin-top:0">DDS, aferição… Não contam como perda.</p><textarea id="jApoT" rows="6" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px"></textarea><button class="btn g" id="jMotSalvar" hidden>Salvar motivos e atividades</button><div id="jMotMsg"></div></div>
   </div>
   <div class="card"><h2>Horas produtivas e improdutivas por equipe</h2><p class="mut" style="margin-top:0">Produtivo = em parcela. Apoio = DDS, aferição e outras atividades necessárias (entram no total). Improdutivo = deslocamento e cada motivo de parada, sem a parada de refeição (almoço). Equipes em ordem de % produtivo.</p><div class="leg" id="jHLeg"></div><svg id="jHoras" style="width:100%;height:340px"></svg></div>
+  <div class="card"><h2>Equipes e líderes</h2>
+    <p class="mut" style="margin-top:0">Uma equipe por linha: <b>CÓDIGO; Líder; nomes antigos</b> (opcional, separados por vírgula). Os celulares mostram "INVACL01 · Líder" ao escolher a equipe, e o resumo do dia sai com a equipe e o líder. Registros antigos com o nome do líder ou com os nomes antigos contam para a equipe.</p>
+    <textarea id="eqLista" rows="10" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+    <div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn g" id="eqSalvar">Salvar equipes</button><span class="mut" id="eqFonte"></span></div>
+  </div>
   <div class="card"><h2>Por equipe</h2><p class="mut" style="margin:0">O tempo em parcela vem do horário real de início e fim de coleta de cada parcela. Deslocamento e paradas vêm da jornada registrada pela equipe.</p><div class="leg" id="jLeg"></div><div class="tbl" id="jEquipes"></div></div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:end;gap:12px"><h2 style="margin:0">Linha do tempo do dia</h2><label class="f" style="margin:0;width:200px">Dia<input type="date" id="jDia"></label></div><div id="jGantt" style="margin-top:12px"></div></div>
 </section>
@@ -358,6 +363,7 @@ code{background:var(--lg);padding:1px 5px;border-radius:4px}
 <script src="vendor/firebase/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="cub-comum.js"></script>
+<script src="equipes-comum.js"></script>
 <script src="jornada-comum.js"></script>
 <script src="cubagem-recom.js"></script>
 <script src="auditoria-comum.js"></script>
@@ -1046,11 +1052,27 @@ const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.
 const somaDia = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const kIt = i => i.c + '|' + i.n + '|' + i.t;
 const corEq = e => CEQ[Math.max(0, EQUIPES.indexOf(e)) % CEQ.length];
-fetch('equipes.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
-  EQUIPES = [...new Set(t.replace(/^﻿/, '').split(/\r?\n/).map(s => s.split(/[;\t]/)[0].trim().replace(/\s+/g, ' ').toUpperCase()).filter(s => s && norm(s) !== 'cdequipe'))];
-  if (!eqAtiva) eqAtiva = EQUIPES[0] || '';
-  if (abaAtual === 'dist') desenharDist();
-}).catch(() => {});
+// equipes: código + líder (config/equipes no banco; equipes.txt é a reserva). Nomes antigos viram o código.
+let EQA = EQP.montar([]), EQFONTE = '';
+function usarEquipes(lista, fonte) {
+  EQA = EQP.montar(lista); EQFONTE = fonte; EQUIPES = EQA.codigos.slice();
+  if (!eqAtiva || !EQUIPES.includes(eqAtiva)) eqAtiva = EQUIPES[0] || '';
+  (TRAB.recebidas || []).forEach(r => { r.e = EQA.canon(r.e); });
+  if (typeof JORS !== 'undefined' && JORS) JORS.forEach(j => { j.e = EQA.canon(j.e0 || j.e); });
+  if ($('#eqLista') && document.activeElement !== $('#eqLista')) $('#eqLista').value = EQP.texto(EQA.lista);
+  if ($('#eqFonte')) $('#eqFonte').textContent = fonte === 'banco' ? 'Lista salva no banco.' : 'Lista do arquivo equipes.txt (ainda não salva no banco).';
+  try { desenhar(); } catch (e) {}
+}
+fetch('equipes.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { if (EQFONTE !== 'banco') usarEquipes(EQP.parse(t), 'arquivo'); }).catch(() => {});
+$('#eqSalvar').onclick = async () => {
+  if (!FBA || !FBA.adm) return alert('Entre com o e-mail da administração para salvar.');
+  const l = EQP.parse($('#eqLista').value); if (!l.length) return alert('A lista está vazia.');
+  try { await FBA.db.collection('config').doc('equipes').set({ lista: l, atualizado: agora() }); usarEquipes(l, 'banco'); $('#eqFonte').textContent = `Salvo: ${l.length} equipes. Os celulares recebem ao abrir o app com internet.`; }
+  catch (e) { alert('Não salvou: ' + e.message); }
+};
+async function lerEquipesNuvem() {
+  try { const d = await FBA.db.collection('config').doc('equipes').get(); if (d.exists && (d.data().lista || []).length) usarEquipes(d.data().lista, 'banco'); } catch (e) { console.warn('equipes', e); }
+}
 // coleta: DIST.equipes = { EQUIPE: ['talhão|parcela|tipo'] } · auditoria: DIST.auditoria = { EQUIPE: ['talhão|parcela|tipo original'] }
 let MODO = 'coleta', ANO_AUD = '';
 const anoPl = i => (PLANTIO && PLANTIO.get(i.c)) || 'sem data';
@@ -1126,7 +1148,7 @@ function desenharDist() {
   // equipes (com parcelas no dia primeiro)
   const tem = e => ((DIST.equipes || {})[e] || []).length + ((DIST.auditoria || {})[e] || []).length;
   const nomes = [...new Set(EQUIPES.concat(Object.keys(DIST.equipes || {}), Object.keys(DIST.auditoria || {})))].sort((x, y) => (tem(y) > 0) - (tem(x) > 0) || EQUIPES.indexOf(x) - EQUIPES.indexOf(y));
-  $('#dEq').innerHTML = nomes.map(e => { const s = situacaoEquipe(e, data); return `<button class="eqc ${e === eqAtiva ? 'on' : ''}" data-eq="${esc(e)}"><b><i style="background:${corEq(e)}"></i>${esc(e)}<span style="flex:1"></span><span class="mut" style="margin:0">${s.n ? `${s.feitosMeus}/${s.n}` : ''}</span></b>
+  $('#dEq').innerHTML = nomes.map(e => { const s = situacaoEquipe(e, data); return `<button class="eqc ${e === eqAtiva ? 'on' : ''}" data-eq="${esc(e)}"><b><i style="background:${corEq(e)}"></i>${esc(e)}${EQA.lider(e) ? `<small class="mut" style="margin-left:6px;font-weight:400">${esc(EQA.lider(e))}</small>` : ''}<span style="flex:1"></span><span class="mut" style="margin:0">${s.n ? `${s.feitosMeus}/${s.n}` : ''}</span></b>
     <span class="mut">${s.n ? [s.col ? `${s.col} coleta` : '', s.aud ? `<b style="color:#8e24aa">${s.aud} auditoria</b>` : ''].filter(Boolean).join(' · ') + ' no dia' : 'sem parcelas no dia'}${s.feitosDia ? ` · ${s.feitosDia} finalizada(s) hoje` : ''}</span>${s.onde ? `<span class="mut" style="color:${s.ab ? '#c24f00' : 'var(--ok)'}">${esc(s.onde)}</span>` : ''}</button>`; }).join('') || '<p class="mut">Lista de equipes não encontrada (equipes.txt).</p>';
   // lista fazenda → talhão
   const its = itensDist(), porF = {};
@@ -1311,7 +1333,7 @@ function iniciarFirebaseAdm() {
     if (desligarStatus) { desligarStatus(); desligarStatus = null; }
     const leitura = u && u.isAnonymous;
     $('#fbUser').hidden = !(FBA.user || leitura); if (leitura) $('#fbUser').textContent = 'Somente visualização';
-    if (FBA.adm || leitura) { await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'ini') desenharResumo(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); if (abaAtual === 'aud') abrirAud(); }
+    if (FBA.adm || leitura) { await lerEquipesNuvem(); await carregarNuvemAdm(); ouvirStatus(); if (abaAtual === 'ini') desenharResumo(); if (abaAtual === 'dist') abrirDist(); if (abaAtual === 'eqd') abrirVisao(); if (abaAtual === 'cub') abrirCub(); if (abaAtual === 'inv') abrirInv(); if (abaAtual === 'jor') abrirJor(); if (abaAtual === 'aud') abrirAud(); }
     else if (FBA.user) msg('Este e-mail não é o da administração.');
     // sem login: entra só para ver (as regras do banco não deixam gravar)
     if (!u) FBA.auth.signInAnonymously().catch(() => {});
@@ -1341,6 +1363,7 @@ function ouvirStatus() {
     // a mesma parcela medida por dois celulares: fica a finalização mais recente
     const porChave = new Map(); fin.forEach(x => { const k = x.c + '|' + x.n + '|' + x.t, o = porChave.get(k); if (!o || (x.df || '') > (o.df || '')) porChave.set(k, x); });
     TRAB.recebidas = [...porChave.values()].map(x => ({ c: x.c, n: x.n, t: x.t, o: x.o || null, p: x.p, f: x.f || '', e: x.e || '', d: x.d || '', di: x.di || '', df: x.df || '', q: x.q || 0, h: x.h || 0, cv: x.cv || 0, fa: x.fa || 0, a: x.a === 'app' ? 'app (' + (x.e || '') + ')' : x.a, r: x.r || '', ex: x.ex || '' }));
+    TRAB.recebidas.forEach(r => { r.e = EQA.canon(r.e); });
     EMCOLETA = abertas.length; ABERTAS = abertas;
     if (abaAtual === 'dist') desenharDist();
     if (abaAtual === 'ini') desenharResumo();
@@ -1559,7 +1582,7 @@ function abrirJor() {
   if (!$('#jDia').value) $('#jDia').value = hojeISO();
   if (!FBA || !FBA.auth.currentUser) { $('#jAviso').innerHTML = '<div class="msg err">Conectando ao banco de dados…</div>'; return; }
   $('#jAviso').innerHTML = '';
-  if (!jorOuvir) jorOuvir = FBA.db.collection('jornada').onSnapshot(s => { JORS = new Map(); s.forEach(d => JORS.set(d.id, d.data())); desenharJor(); },
+  if (!jorOuvir) jorOuvir = FBA.db.collection('jornada').onSnapshot(s => { JORS = new Map(); s.forEach(d => { const x = d.data(); x.e0 = x.e; x.e = EQA.canon(x.e); JORS.set(d.id, x); }); desenharJor(); },
     e => { $('#jAviso').innerHTML = `<div class="msg err">Não foi possível ler as jornadas: ${esc(e.message)}. Confira se as regras do Firebase têm a coleção g_jornada.</div>`; });
   if (!JMOT) FBA.db.collection('config').doc('jornada').get().then(d => { const x = d.exists ? d.data() : {}; JMOT = x.motivos && x.motivos.length ? x.motivos : JOR.MOTIVOS.slice(); $('#jMot').value = JMOT.join('\n'); $('#jApoT').value = (x.apoio && x.apoio.length ? x.apoio : JOR.APOIO).join('\n'); }).catch(() => { JMOT = JOR.MOTIVOS.slice(); $('#jMot').value = JMOT.join('\n'); $('#jApoT').value = JOR.APOIO.join('\n'); });
   $('#jMotSalvar').hidden = !(FBA && FBA.adm);
@@ -1591,7 +1614,7 @@ function desenharJor() {
   // por equipe: barras empilhadas
   const porE = {}; l.forEach(o => { const p = porE[o.e] = porE[o.e] || { e: o.e, desl: 0, parc: 0, apo: 0, par: 0, total: 0, dias: 0, parcelas: 0, semJor: 0, km: 0, kmDias: 0, placas: new Set() }; ['desl', 'parc', 'apo', 'par', 'total'].forEach(k => p[k] += o.r[k] || 0); p.dias++; if (o.placa) p.placas.add(o.placa); if (o.kmIni != null && o.kmFim != null && o.kmFim >= o.kmIni) { p.km += o.kmFim - o.kmIni; p.kmDias++; } if (o.semJor) p.semJor++; p.parcelas += parcelasDia(o.e, o.d); });
   const pe = Object.values(porE).sort((a, b) => b.parc / (b.total || 1) - a.parc / (a.total || 1));
-  $('#jEquipes').innerHTML = pe.length ? `<table><thead><tr><th>Equipe</th><th>Distribuição do tempo</th><th class="r">Dias</th><th class="r">Jornada média</th><th class="r">Em parcela</th><th class="r">Desloc.</th><th class="r">Apoio</th><th class="r">Paradas</th><th class="r">Parcelas</th><th class="r">Parc./h em parcela</th><th class="r">Min/parcela</th><th class="r">Km rodados</th><th>Veículo(s)</th></tr></thead><tbody>${pe.map(p => `<tr><td><b>${esc(p.e)}</b>${p.semJor ? `<br><small class="mut" title="Nestes dias só há o tempo das parcelas (a equipe não registrou a jornada)">${p.semJor} dia(s) sem jornada</small>` : ''}</td>
+  $('#jEquipes').innerHTML = pe.length ? `<table><thead><tr><th>Equipe</th><th>Líder</th><th>Distribuição do tempo</th><th class="r">Dias</th><th class="r">Jornada média</th><th class="r">Em parcela</th><th class="r">Desloc.</th><th class="r">Apoio</th><th class="r">Paradas</th><th class="r">Parcelas</th><th class="r">Parc./h em parcela</th><th class="r">Min/parcela</th><th class="r">Km rodados</th><th>Veículo(s)</th></tr></thead><tbody>${pe.map(p => `<tr><td><b>${esc(p.e)}</b>${p.semJor ? `<br><small class="mut" title="Nestes dias só há o tempo das parcelas (a equipe não registrou a jornada)">${p.semJor} dia(s) sem jornada</small>` : ''}</td><td>${esc(EQA.lider(p.e)) || '<span class="mut">–</span>'}</td>
       <td><div class="jbar2">${['parc', 'desl', 'apo', 'par'].map(k => `<i style="width:${p.total ? p[k] / p.total * 100 : 0}%;background:${JOR.ESTADOS[k].cor}" title="${JOR.ESTADOS[k].nome}: ${JOR.dur(p[k])}"></i>`).join('')}</div></td>
       <td class="r">${p.dias}</td><td class="r">${JOR.dur(p.total / p.dias)}</td><td class="r">${pct(p.parc, p.total)}</td><td class="r">${pct(p.desl, p.total)}</td><td class="r">${pct(p.apo, p.total)}</td><td class="r">${pct(p.par, p.total)}</td><td class="r">${p.parcelas}</td><td class="r">${p.parc && p.parcelas ? fmtC(p.parcelas / (p.parc / 36e5), 2) : '–'}</td><td class="r">${p.parcelas ? Math.round(p.parc / 60000 / p.parcelas) : '–'}</td><td class="r">${p.kmDias ? p.km.toLocaleString('pt-BR') + (p.kmDias > 1 ? `<br><small class="mut">${Math.round(p.km / p.kmDias).toLocaleString('pt-BR')} km/dia</small>` : '') : '–'}</td><td>${esc([...p.placas].join(', ')) || '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Nenhuma jornada no período. As equipes registram pelo botão "Iniciar jornada" no app.</p>';
   graficoHorasJor(l);
@@ -1934,14 +1957,14 @@ async function carregarAud() {
   audCarregando = true; $('#aInfo').innerHTML = '<span class="mut">Carregando auditorias e as parcelas da equipe…</span>';
   try {
     const sa = await FBA.db.collection('coletas').where('tipo', '==', 'Auditoria').get(), auds = [];
-    sa.forEach(d => auds.push(Object.assign({ _id: d.id }, d.data())));
+    sa.forEach(d => { const x = Object.assign({ _id: d.id }, d.data()); x.equipe = EQA.canon(x.equipe); auds.push(x); });
     const um = new Map(); auds.filter(x => x.tipo === 'Auditoria' && x.status === 'F').forEach(x => { const k = x.chave + '|' + x.nm + '|' + (x.tipoOrig || ''), o = um.get(k); if (!o || (x.dtFim || '') > (o.dtFim || '')) um.set(k, x); });   // remedição: vale a mais recente
     const fin = [...um.values()];
     // parcelas originais: busca por talhão (até 30 por consulta) e filtra parcela e tipo
     const chaves = [...new Set(fin.map(x => x.chave))], orig = [];
     for (let i = 0; i < chaves.length; i += 30) {
       const s = await FBA.db.collection('coletas').where('chave', 'in', chaves.slice(i, i + 30)).get();
-      s.forEach(d => { const x = d.data(); if (x.tipo !== 'Auditoria' && x.status === 'F') orig.push(Object.assign({ _id: d.id }, x)); });
+      s.forEach(d => { const x = d.data(); x.equipe = EQA.canon(x.equipe); if (x.tipo !== 'Auditoria' && x.status === 'F') orig.push(Object.assign({ _id: d.id }, x)); });
     }
     const om = maisRecente(orig);
     AUDS = fin.map(a => {

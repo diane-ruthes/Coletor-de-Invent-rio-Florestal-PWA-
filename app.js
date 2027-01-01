@@ -43,7 +43,14 @@ const NOVO = () => ({
 let S = NOVO();
 let CAD = null;
 let PROG = null;             // programação publicada pela administração (programacao.json)              // { hash, data, projetos:{id:{nome,local}}, talhoes:[...] }
-let LS = { codigos: CODIGOS_PADRAO, equipes: [], hCod: '', hEq: '', dCod: '', dEq: '' };
+let LS = { codigos: CODIGOS_PADRAO, equipes: [], eqLista: [], hCod: '', hEq: '', dCod: '', dEq: '' };
+let EQ = EQP.montar([]);
+// equipe com código e líder; nomes antigos (ex.: VALDEMAR) passam a ser o código da equipe (INVACL01)
+function aplicarEquipes() {
+  EQ = EQP.montar(LS.eqLista || []);
+  if (EQ.codigos.length) LS.equipes = EQ.codigos;
+  const e = S && S.params && S.params.equipe; if (e && EQ.canon(e) !== e) { S.params.equipe = EQ.canon(e); salvar(); toast('Equipe agora é ' + EQ.rotulo(S.params.equipe)); }
+}
 let db = null;
 function abrirDB() {
   return new Promise(res => {
@@ -71,7 +78,9 @@ async function carregar() {
   CAD = await dbGet('cadastro');
   PROG = await dbGet('prog');
   const l = await dbGet('listas'); if (l) LS = Object.assign(LS, l);
+  if (!(LS.eqLista || []).length && LS.equipes.length) LS.eqLista = LS.equipes.map(c => ({ c, l: '', a: [] }));
   if (!LS.codigos || !LS.codigos.length) LS.codigos = CODIGOS_PADRAO;
+  EQ = EQP.montar(LS.eqLista || []);
   await carregarCub();
   JORCFG = await dbGet('jorcfg'); if (!S.jor) S.jor = {};
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
@@ -157,8 +166,13 @@ async function sincronizar(avisar) {
       }
     } catch (e) { if (avisar) msgs.push('cadastro indisponível'); }
     try {
-      const t = await buscarTxt('equipes.txt'), h = hashTxt(t);
-      if (LS.hEq !== h) { const eq = parseEquipes(t); if (eq.length) { LS.equipes = eq; LS.hEq = h; LS.dEq = agora(); msgs.push(`equipes (${eq.length})`); } }
+      // lista do painel (banco); sem ela, o arquivo equipes.txt
+      let lst = null;
+      if (FB && FB.uid) { try { const d = await FB.db.collection('config').doc('equipes').get(); if (d.exists && (d.data().lista || []).length) lst = d.data().lista; } catch (e) {} }
+      if (!lst) lst = EQP.parse(await buscarTxt('equipes.txt'));
+      const h = hashTxt(JSON.stringify(lst));
+      if (lst.length && LS.hEq !== h) { LS.eqLista = lst; LS.equipes = lst.map(x => x.c); LS.hEq = h; LS.dEq = agora(); msgs.push(`equipes (${lst.length})`); }
+      aplicarEquipes();
     } catch (e) {}
     try {
       const t = await buscarTxt('codigos.txt'), h = hashTxt(t);
@@ -287,7 +301,7 @@ function confirmar(msg, ok = 'Confirmar', perigo = false, itens = null, pergunta
 }
 const optsEquipe = atual => {
   const l = LS.equipes.slice(); if (atual && !l.includes(atual)) l.unshift(atual);
-  return `<option value="">— selecione —</option>` + l.map(x => `<option ${x === atual ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  return `<option value="">— selecione —</option>` + l.map(x => `<option value="${esc(x)}" ${x === atual ? 'selected' : ''}>${esc(EQ.rotulo(x))}</option>`).join('');
 };
 
 // ---------- rotas ----------
@@ -360,7 +374,7 @@ function cardMigra() {
     <p class="mut" style="margin:8px 0 0;font-size:13px">No endereço novo: escolha a equipe, toque no menu do navegador e em "Adicionar à tela inicial". Depois pode apagar o ícone antigo.</p></div>`;
 }
 function vHome() {
-  topo('Inventário florestal', `Coletor ${S.params.coletor}${S.params.equipe ? ' · Equipe ' + S.params.equipe : ''}`);
+  topo('Inventário florestal', `Coletor ${S.params.coletor}${S.params.equipe ? ' · Equipe ' + EQ.rotulo(S.params.equipe) : ''}`);
   const comDados = S.parcelas.filter(p => covasDe(p.id).length);
   const naoEnv = aEnviar();
   const abertas = S.parcelas.filter(p => p.status !== 'F');
@@ -371,7 +385,7 @@ function vHome() {
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 39</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 40</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
@@ -382,17 +396,17 @@ function vHome() {
 function vEquipe() {
   topo('Qual é a equipe?', 'Iniciar coleta', true);
   const lista = LS.equipes.length ? LS.equipes : [];
-  app.innerHTML = `<label class="f" style="margin-bottom:12px">Buscar<input id="busca" type="search" placeholder="Nome" autocomplete="off"></label>
+  app.innerHTML = `<label class="f" style="margin-bottom:12px">Buscar<input id="busca" type="search" placeholder="Código ou líder (ex.: INVACL01, Valdemar)" autocomplete="off"></label>
     <div class="card" style="padding:0"><ul class="list" id="le"></ul></div>
     ${lista.length ? '' : '<p class="mut">Lista de equipes ainda não baixada. Abra com internet ou digite abaixo.</p>'}
     <label class="f">Outro nome<input id="outro" autocomplete="off" style="text-transform:uppercase"></label>
     <button class="btn g w" id="ok" style="margin-top:10px">Usar este nome</button>`;
   const desenhar = q => {
     const nq = norm(q);
-    $('#le').innerHTML = lista.filter(x => !nq || norm(x).includes(nq)).map(x => `<li class="it" data-e="${esc(x)}"><div class="t"><b>${esc(x)}</b></div>${x === S.params.equipe ? '<span class="pill F">Última</span>' : ''}</li>`).join('') || '<li class="it mut">Nenhum nome encontrado.</li>';
+    $('#le').innerHTML = lista.filter(x => !nq || norm(x + ' ' + EQ.lider(x)).includes(nq)).map(x => `<li class="it" data-e="${esc(x)}"><div class="t"><b>${esc(x)}</b>${EQ.lider(x) ? `<small>Líder: ${esc(EQ.lider(x))}</small>` : ''}</div>${x === S.params.equipe ? '<span class="pill F">Última</span>' : ''}</li>`).join('') || '<li class="it mut">Nenhuma equipe encontrada.</li>';
   };
   desenhar('');
-  const escolher = eq => { S.params.equipe = eq; salvar(); toast('Equipe: ' + eq); location.replace(rota.next ? '#' + rota.next : '#coleta'); };
+  const escolher = eq => { eq = EQ.canon(eq); S.params.equipe = eq; salvar(); toast('Equipe: ' + EQ.rotulo(eq)); location.replace(rota.next ? '#' + rota.next : '#coleta'); };
   $('#busca').oninput = e => desenhar(e.target.value);
   app.onclick = e => { const li = e.target.closest('[data-e]'); if (li) escolher(li.dataset.e); };
   $('#ok').onclick = () => { const v = $('#outro').value.trim().toUpperCase(); if (v) escolher(v); else toast('Digite o nome'); };
@@ -605,12 +619,13 @@ function abrirNovaItem(it) {
 // parcelas distribuídas para a minha equipe hoje (montadas pelo escritório)
 let MH = { chave: '', l: [] };
 // coleta + auditoria (a auditoria vira uma parcela do tipo 'Auditoria', com o tipo original guardado)
+const daEquipe = m => Object.entries(m || {}).filter(([e]) => EQ.canon(e) === S.params.equipe).flatMap(([, l]) => l || []);
 const minhasHoje = () => {
   const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !S.params.equipe) return [];
   const ch = PROG.hash + '|' + S.params.equipe + '|' + hoje(); if (MH.chave === ch) return MH.l;
   const achar = k => { const [c, n, t] = k.split('|'); return PROG.itens.find(i => i.c === c && String(i.n) === n && i.t === t) || (d.ext && d.ext[k]) || null; };   // ext: parcela de equipe externa (só para auditoria)
-  const col = ((d.equipes || {})[S.params.equipe] || []).map(achar).filter(Boolean);
-  const aud = ((d.auditoria || {})[S.params.equipe] || []).map(achar).filter(Boolean).map(it => Object.assign({}, it, { t: 'Auditoria', orig: it.t, aud: true }));
+  const col = daEquipe(d.equipes).map(achar).filter(Boolean);
+  const aud = daEquipe(d.auditoria).map(achar).filter(Boolean).map(it => Object.assign({}, it, { t: 'Auditoria', orig: it.t, aud: true }));
   MH = { chave: ch, l: col.concat(aud) }; return MH.l;
 };
 const ehMinha = it => minhasHoje().some(x => x === it);
@@ -618,8 +633,8 @@ const ehMinha = it => minhasHoje().some(x => x === it);
 function donoHoje(it) {
   const d = PROG && PROG.dist; if (!d || d.data !== hoje() || !it || it.aud) return '';
   const k = it.c + '|' + it.n + '|' + it.t;
-  if (((d.equipes || {})[S.params.equipe] || []).includes(k)) return '';
-  return Object.keys(d.equipes || {}).find(e => (d.equipes[e] || []).includes(k)) || '';
+  if (daEquipe(d.equipes).includes(k)) return '';
+  const e = Object.keys(d.equipes || {}).find(e => (d.equipes[e] || []).includes(k)); return e ? EQ.rotulo(e) : '';
 }
 // parcelas de outras equipes hoje, nas fazendas em que a minha equipe também tem parcelas
 function outrasHoje() {
@@ -1325,13 +1340,14 @@ let JORCFG = null;   // { motivos } vindo do painel (g_config/jornada)
 const apoiosJor = () => (JORCFG && JORCFG.apoio && JORCFG.apoio.length ? JORCFG.apoio : JOR.APOIO);
 const motivosJor = () => (JORCFG && JORCFG.motivos && JORCFG.motivos.length ? JORCFG.motivos : JOR.MOTIVOS);
 const chaveJor = (d, e) => `${d}|${e}`;
-const jorHoje = () => S.params.equipe ? (S.jor || {})[chaveJor(hoje(), S.params.equipe)] : null;
+// a jornada do dia aberta com o nome antigo da equipe continua valendo depois da troca para o código
+const jorHoje = () => { if (!S.params.equipe) return null; const J = S.jor || {}, d = hoje(); return J[chaveJor(d, S.params.equipe)] || Object.values(J).find(j => j.d === d && EQ.canon(j.e) === S.params.equipe) || null; };
 const jorAtiva = () => { const j = jorHoje(); return j && j.ev.length && j.ev[j.ev.length - 1].k !== 'fim' ? j : null; };
 const estadoJor = j => j && j.ev.length ? j.ev[j.ev.length - 1] : null;
 function eventoJor(k, extra) {
   if (!S.params.equipe) return;
   S.jor = S.jor || {};
-  const ch = chaveJor(hoje(), S.params.equipe), j = S.jor[ch] = S.jor[ch] || { d: hoje(), e: S.params.equipe, ev: [] };
+  const ch = chaveJor(hoje(), S.params.equipe), j = jorHoje() || (S.jor[ch] = { d: hoje(), e: S.params.equipe, ev: [] });
   const ev = Object.assign({ k, t: Date.now() }, extra || {});
   j.ev.push(ev); salvar(); agendarNuvem(1500);
   if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { ev.la = +p.coords.latitude.toFixed(6); ev.lo = +p.coords.longitude.toFixed(6); salvar(); }, () => {}, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
@@ -1341,7 +1357,7 @@ function eventoJor(k, extra) {
 function jorAbriuParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && (u.k === 'desl' || u.k === 'apo')) { eventoJor('parc', { ref: `${p.chave} p${p.nm}` }); toast('Jornada: em parcela'); } }
 function jorFinalizouParcela(p) { const j = jorAtiva(), u = estadoJor(j); if (j && u.k === 'parc') { eventoJor('desl'); toast('Jornada: deslocamento'); } }
 // horários reais das parcelas da equipe no dia (início e fim de coleta)
-const parcJor = (d, e) => S.parcelas.filter(p => p.equipe === e && p.status === 'F' && (p.dtIni || '').slice(0, 10) === d && p.dtFim).map(p => ({ di: p.dtIni, df: p.dtFim, ref: `${p.chave} p${p.nm}` }));
+const parcJor = (d, e) => S.parcelas.filter(p => EQ.canon(p.equipe) === EQ.canon(e) && p.status === 'F' && (p.dtIni || '').slice(0, 10) === d && p.dtFim).map(p => ({ di: p.dtIni, df: p.dtFim, ref: `${p.chave} p${p.nm}` }));
 const sigJor = j => hashTxt(JSON.stringify([j.ev, j.placa || '', j.kmIni ?? null, j.kmFim ?? null]));
 const jorPend = () => Object.values(S.jor || {}).filter(j => j.ev.length && j.nuvemSig !== sigJor(j)).length;
 function enviarJor() {
@@ -1405,14 +1421,15 @@ const hM = ms => { const m = Math.round((ms || 0) / 60000); return Math.floor(m 
 function textoResumoDia(d, e, obs) {
   const j = S.jor && S.jor[chaveJor(d, e)], dataBr = d.split('-').reverse().join('/'), L = [];
   const r = j && j.ev.length ? JOR.resumo(j.ev, estadoJor(j).k === 'fim' ? null : Date.now(), parcJor(d, e)) : null;
-  L.push('*FECHAMENTO DIÁRIO DE EQUIPE*', `Data: ${dataBr}`, `Equipe: ${e}`);
-  if (S.params.coletor) L.push(`Líder: ${S.params.coletor}`);
+  L.push('*FECHAMENTO DIÁRIO DE EQUIPE*', `Data: ${dataBr}`, `Equipe: ${EQ.canon(e)}`);
+  const lid = EQ.lider(e) || S.params.coletor; if (lid) L.push(`Líder: ${lid}`);
+  if (S.params.coletor && EQ.lider(e) && EQP.norm(S.params.coletor) !== EQP.norm(EQ.lider(e))) L.push(`Coletor: ${S.params.coletor}`);
   if (j && j.placa) L.push(`Veículo: ${j.placa}`);
   if (j && j.kmIni != null) L.push(`Odômetro inicial: ${j.kmIni.toLocaleString('pt-BR')}` + (j.kmFim != null ? ` · final: ${j.kmFim.toLocaleString('pt-BR')} · *${(j.kmFim - j.kmIni).toLocaleString('pt-BR')} km rodados*` : ''));
   if (r && r.ini) L.push(`Jornada: ${JOR.hm(r.ini)} às ${r.encerrada ? JOR.hm(r.fim) : '(em andamento)'} (${hM(r.total)})`, `Em parcela ${hM(r.parc)} · Deslocamento ${hM(r.desl)} · Apoio ${hM(r.apo)} · Paradas ${hM(r.par)}`);
   // produção: parcelas finalizadas no dia, por fazenda e talhão
-  const ps = S.parcelas.filter(p => p.equipe === e && p.status === 'F' && (p.dtFim || p.dtIni || '').slice(0, 10) === d).sort((a, b) => (a.dtIni || '').localeCompare(b.dtIni || ''));
-  const cub = (S.cub || []).filter(a => a.e === e && a.dt === d && a.st === 'F');
+  const ps = S.parcelas.filter(p => EQ.canon(p.equipe) === EQ.canon(e) && p.status === 'F' && (p.dtFim || p.dtIni || '').slice(0, 10) === d).sort((a, b) => (a.dtIni || '').localeCompare(b.dtIni || ''));
+  const cub = (S.cub || []).filter(a => EQ.canon(a.e) === EQ.canon(e) && a.dt === d && a.st === 'F');
   const faz = new Map(), tot = { p: 0, t: new Set() };
   ps.forEach(p => {
     const fn = String((p.tal && p.tal.projNome) || nomeProj(p.projId) || p.projId).toUpperCase(), op = p.tipo === 'Auditoria' ? 'Auditoria ' + ((p.prog && p.prog.orig) || '') : p.tipo, k = p.chave + '|' + op;
