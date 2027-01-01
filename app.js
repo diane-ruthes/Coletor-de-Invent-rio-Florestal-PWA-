@@ -243,6 +243,7 @@ async function enviarNuvem() {
   enviandoNuvem = false; pintarNuvem();
 }
 function pintarNuvem() {
+  if (ENDERECO_ANTIGO && $('#cMigra')) { const c = $('#cMigra'), n = document.createElement('div'); n.innerHTML = cardMigra(); if (n.firstElementChild && c.outerHTML !== n.firstElementChild.outerHTML) c.replaceWith(n.firstElementChild); }
   const el = $('#nuvem'); if (!el) return;
   if (!FB) { el.hidden = true; return; }
   const n = pendNuvem().length + cubPend() + jorPend(); el.hidden = false;
@@ -336,18 +337,41 @@ function render() {
 }
 
 // ---------- menu inicial ----------
+// ---------- mudança de endereço (GitHub → Firebase Hosting) ----------
+const NOVO_END = 'https://inventario-florestal-f364b.web.app/';
+const ENDERECO_ANTIGO = /github\.io$/i.test(location.hostname);
+function situacaoMigra() {
+  const emColeta = S.parcelas.filter(p => p.status === 'A' && covasDe(p.id).length), pend = (FB ? pendNuvem().length + cubPend() + jorPend() : 0);
+  const jorAberta = Object.values(S.jor || {}).some(j => j.ev.length && estadoJor(j).k !== 'fim');
+  return { emColeta, pend, jorAberta, ok: !emColeta.length && !pend && !jorAberta && navigator.onLine };
+}
+function cardMigra() {
+  if (!ENDERECO_ANTIGO) return '';
+  const m = situacaoMigra(), falta = [];
+  if (m.emColeta.length) falta.push(`Finalize ${m.emColeta.length === 1 ? 'a parcela' : 'as parcelas'} em coleta: ${m.emColeta.map(p => esc(p.chave) + ' P' + p.nm).join(', ')}.`);
+  if (m.jorAberta) falta.push('Encerre a jornada do dia.');
+  if (m.pend) falta.push(`Espere enviar ${m.pend} item(ns) ao banco (nuvem verde no topo). Deixe o app aberto com internet.`);
+  if (!navigator.onLine) falta.push('Conecte o celular à internet.');
+  return `<div class="card" id="cMigra" style="border:2px solid #b45309;background:#fff7ed">
+    <h2 style="margin-top:0;color:#9a4d00">O app mudou de endereço</h2>
+    <p style="margin:0 0 8px">A partir de agora use o endereço novo. Os dados deste celular que já estão no banco continuam lá; a programação e o cadastro vêm sozinhos.</p>
+    ${m.ok ? '<p style="margin:0 0 8px;color:#1f7a3f"><b>Tudo enviado. Pode trocar.</b></p>' : `<p style="margin:0 0 6px"><b>Antes de trocar:</b></p><ul style="margin:0 0 8px;padding-left:20px">${falta.map(f => `<li>${f}</li>`).join('')}</ul>`}
+    <a class="btn pri w" id="migBtn" href="${NOVO_END}" style="display:flex;align-items:center;justify-content:center;min-height:54px;text-decoration:none;${m.ok ? '' : 'opacity:.45;pointer-events:none'}">Abrir o novo endereço</a>
+    <p class="mut" style="margin:8px 0 0;font-size:13px">No endereço novo: escolha a equipe, toque no menu do navegador e em "Adicionar à tela inicial". Depois pode apagar o ícone antigo.</p></div>`;
+}
 function vHome() {
   topo('Inventário florestal', `Coletor ${S.params.coletor}${S.params.equipe ? ' · Equipe ' + S.params.equipe : ''}`);
   const comDados = S.parcelas.filter(p => covasDe(p.id).length);
   const naoEnv = aEnviar();
   const abertas = S.parcelas.filter(p => p.status !== 'F');
   app.innerHTML = `<div style="display:grid;gap:14px;margin-top:8px">
+    ${cardMigra()}
     ${cardJorHome()}
     <button class="home pri" id="hColeta"><svg viewBox="0 0 24 24"><path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/></svg><span><b>Iniciar coleta</b><small>${S.params.equipe ? 'Última equipe: ' + esc(S.params.equipe) : 'Escolher equipe, fazenda e talhão'}</small></span></button>
     <button class="home" id="hCub">${ICUB}<span><b>Cubagem</b><small>${CUBP ? `${new Set(CUBP.itens.map(i => i.c)).size} talhões programados` : 'Cubagem rigorosa por seções'}${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length ? ` · ${(S.cub || []).filter(a => a.st !== 'F' && a.cap).length} em andamento` : ''}</small></span></button>
     <button class="home" id="hEnviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/><path d="M11 14l9-10"/></svg><span><b>Enviar dados</b><small>${FB ? (pendNuvem().length ? `Envio automático: ${pendNuvem().length} parcela(s) aguardando internet` : comDados.length ? 'Envio automático ✓ tudo no banco de dados' : 'Envio automático ligado') + ' · Excel por e-mail como cópia' : naoEnv.length ? `${naoEnv.length} parcela(s) para enviar` : comDados.length ? 'Tudo enviado ✓' : 'Nenhuma coleta ainda'}</small></span>${!FB && naoEnv.length ? `<i class="badge">${naoEnv.length}</i>` : ''}</button>
     ${abertas.length ? `<div class="card" style="margin:0"><h2>Parcelas em andamento</h2><ul class="list">${abertas.slice(0, 8).map(p => `<li class="it" data-p="${esc(p.id)}"><div class="t"><b>${esc(p.tal.talhao || p.chave)} · Parcela ${esc(p.nm)}</b><span class="mut">${esc(nomeProj(p.projId))} · ${covasDe(p.id).length} fustes</span></div><span class="pill A">Continuar</span></li>`).join('')}</ul></div>` : ''}
-    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 38</p></div>`;
+    <button class="btn w" id="hCfg">Configurações</button><p class="mut" style="text-align:center;margin:0">Versão 39</p></div>`;
   $('#hColeta').onclick = () => ir('#equipe');
   $('#hEnviar').onclick = () => ir('#enviar');
   $('#hCub').onclick = () => ir('#cub');
