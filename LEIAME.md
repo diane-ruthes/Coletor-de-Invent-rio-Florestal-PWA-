@@ -1,3 +1,5 @@
+**Endereço (Firebase Hosting):** app https://inventario-florestal-f364b.web.app · painel https://inventario-florestal-f364b.web.app/admin.html — publicado sozinho pelo GitHub Actions a cada alteração no main.
+
 # Coletor de Inventário Florestal (PWA)
 
 App de coleta de inventário (parcelas e covas) que substitui o SIFMobile. Funciona sem internet, pode ser instalado no Android e roda em qualquer celular atual.
